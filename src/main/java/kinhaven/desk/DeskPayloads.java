@@ -1,0 +1,93 @@
+package kinhaven.desk;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
+/** What the screen of a village shows, and what may be asked for there. */
+public final class DeskPayloads {
+    private DeskPayloads(){}
+    /** OPEN comes from the key: it shows the village where the player is. MINE and WOOD are told apart by {@code wood}. */
+    public static final int LOOK=0,OPEN=1,CALL=2,BUILD=3,PLACE=4,SET=5,PAUSE=6,REMOVE=7,SHOW=8,/** {@code set}: the ordinal of the task for {@code who}. */ ROLE=9,/** {@code set}: all rules of growth, in the order of {@link kinhaven.build.Works}. */ RULES=10,/** {@code set}: what about the building which is planned. */ DECIDE=11,/** {@code set}: the kind of building. */ ORDER=12,/** The place of the planned building, or where buildings may stand. */ SHOW_PLAN=13,CLEAR_AREA=14,/** {@code set}: the house of the player, as in the rules. */ FORGET=15,/** {@code set}: the number of the item which the building lacks. */ BUY=16,/** More trees and stone for the building, or not. */ DIG=17,/** Uses the blueprint of a hall near the player. */ HALL=18,/** The next stage of the village. */ STAGE=19,/** {@code set}: what to find out, and 1 to pay with coins. */ STUDY=20,PAUSE_STUDY=21,/** {@code set}: the kind of building to make better, the one nearest to the player. */ BETTER=22,/** The same tasks, but for those who are good at them. */ SUIT=23,/** {@code who}: a player, {@code set}: 1 to let it change the village. Only for the owner. */ HELP=24;
+    /** {@code set}: width and depth of a pit, or the reach of a wood and nothing; the goal; 1 for all ores. */
+    /** {@code seen}: what the player saw before pressing, or {@code ANY}. When somebody else was faster, nothing happens. */
+    public record Ask(int what,int village,boolean wood,int[] set,UUID who,int seen) implements CustomPacketPayload {
+        public static final int ANY=Integer.MIN_VALUE;
+        public Ask(int what,int village,boolean wood,int[] set){this(what,village,wood,set,NOBODY);}
+        public Ask(int what,int village,boolean wood,int[] set,UUID who){this(what,village,wood,set,who,ANY);}
+        private static final UUID NOBODY=new UUID(0,0);
+        public static final Type<Ask> TYPE=new Type<>(Identifier.fromNamespaceAndPath("kinhaven","desk_ask"));
+        public static final StreamCodec<FriendlyByteBuf,Ask> CODEC=StreamCodec.ofMember((a,b)->{b.writeByte(a.what);b.writeInt(a.village);b.writeBoolean(a.wood);b.writeVarIntArray(a.set);b.writeUUID(a.who);b.writeInt(a.seen);},b->new Ask(b.readByte(),b.readInt(),b.readBoolean(),b.readVarIntArray(40),b.readUUID(),b.readInt()));
+        @Override public Type<Ask> type(){return TYPE;}
+    }
+    /** {@code race}: its kind, or -1 while it is not loaded. {@code comfort}: one bit each for room, light and nice things. {@code treat}: had something it likes. {@code vigor}: how much faster than usual it does its task. {@code tool}: the item it holds, or nothing. {@code left}: hundredths of it which are not worn off. */
+    public record Person(UUID id,int role,String tool,int left,String name,String doing,int farming,int fullness,boolean child,int race,int comfort,boolean treat,int vigor){
+        private Person(FriendlyByteBuf b){this(b.readUUID(),b.readByte(),b.readUtf(256),b.readByte(),b.readUtf(128),b.readUtf(128),b.readInt(),b.readInt(),b.readBoolean(),b.readByte(),b.readByte(),b.readBoolean(),b.readVarInt());}
+        private void write(FriendlyByteBuf b){b.writeUUID(id);b.writeByte(role);b.writeUtf(tool,256);b.writeByte(left);b.writeUtf(name,128);b.writeUtf(doing,128);b.writeInt(farming);b.writeInt(fullness);b.writeBoolean(child);b.writeByte(race);b.writeByte(comfort);b.writeBoolean(treat);b.writeVarInt(vigor);}
+    }
+    public record Stock(String item,int count){
+        private Stock(FriendlyByteBuf b){this(b.readUtf(256),b.readInt());}
+        private void write(FriendlyByteBuf b){b.writeUtf(item,256);b.writeInt(count);}
+    }
+    public record Place(boolean wood,int x,int y,int z,int[] set,int wx,int wz,boolean paused,boolean finished,boolean begun,String text){
+        private Place(FriendlyByteBuf b){this(b.readBoolean(),b.readInt(),b.readInt(),b.readInt(),b.readVarIntArray(4),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readUtf(256));}
+        private void write(FriendlyByteBuf b){b.writeBoolean(wood);b.writeInt(x);b.writeInt(y);b.writeInt(z);b.writeVarIntArray(set);b.writeVarInt(wx);b.writeVarInt(wz);b.writeBoolean(paused);b.writeBoolean(finished);b.writeBoolean(begun);b.writeUtf(text,256);}
+    }
+    public record Remote(int id,int x,int z,int far){
+        private Remote(FriendlyByteBuf b){this(b.readInt(),b.readInt(),b.readInt(),b.readInt());}
+        private void write(FriendlyByteBuf b){b.writeInt(id);b.writeInt(x);b.writeInt(z);b.writeInt(far);}
+    }
+    /** A house which the owner has built and kept. {@code style}: its number among the shapes of houses. */
+    public record House(int style,String name){
+        private House(FriendlyByteBuf b){this(b.readInt(),b.readUtf(64));}
+        private void write(FriendlyByteBuf b){b.writeInt(style);b.writeUtf(name,64);}
+    }
+    /** Material of the building which is planned: how much in all, how much is lacking, and how much of that caravans are bringing. {@code price}: of one, or 0 where nobody sells it. {@code made}: the mason can make it. */
+    public record Need(String item,int need,int lack,int coming,int price,boolean made){
+        private Need(FriendlyByteBuf b){this(b.readUtf(256),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean());}
+        private void write(FriendlyByteBuf b){b.writeUtf(item,256);b.writeVarInt(need);b.writeVarInt(lack);b.writeVarInt(coming);b.writeVarInt(price);b.writeBoolean(made);}
+    }
+    /** {@code stage}: 0 nothing is planned, 1 it waits for the owner, 2 it is allowed, 3 it is being built. {@code area}: buildings are kept to a marked area. */
+    public record Growth(int[] rules,int stage,boolean area,String text,int[] built,List<House> houses,List<Need> needs,boolean dig,int plan){
+        public static final Growth NONE=new Growth(new int[0],0,false,"",new int[4],List.of(),List.of(),false,0);
+        private Growth(FriendlyByteBuf b){this(b.readVarIntArray(16),b.readByte(),b.readBoolean(),b.readUtf(512),b.readVarIntArray(8),State.get(b,House::new),State.get(b,Need::new),b.readBoolean(),b.readInt());}
+        private void write(FriendlyByteBuf b){b.writeVarIntArray(rules);b.writeByte(stage);b.writeBoolean(area);b.writeUtf(text,512);b.writeVarIntArray(built);State.put(b,houses,House::write);State.put(b,needs,Need::write);b.writeBoolean(dig);b.writeInt(plan);}
+    }
+    /** Another player: whether it helps here, and is in the world now. */
+    public record Friend(UUID id,String name,boolean helps,boolean here){
+        private Friend(FriendlyByteBuf b){this(b.readUUID(),b.readUtf(64),b.readBoolean(),b.readBoolean());}
+        private void write(FriendlyByteBuf b){b.writeUUID(id);b.writeUtf(name,64);b.writeBoolean(helps);b.writeBoolean(here);}
+    }
+    /** The hall and what is found out there. {@code plan}: the blueprint is at hand. {@code known}: one bit for each. {@code now}: which one, or -1. {@code percent}: -1 for what was not begun. {@code have}: of the material of all of them, in order. {@code houses}, {@code stores}: how many can be made better, or -1 as long as nobody knows how. */
+    public record Hall(int stage,int level,boolean plan,int known,int now,int[] percent,int[] price,int[] have,int houses,int stores,String text){
+        public static final Hall NONE=new Hall(0,0,false,0,-1,new int[0],new int[0],new int[0],-1,-1,"");
+        private Hall(FriendlyByteBuf b){this(b.readByte(),b.readByte(),b.readBoolean(),b.readInt(),b.readByte(),b.readVarIntArray(32),b.readVarIntArray(32),b.readVarIntArray(128),b.readInt(),b.readInt(),b.readUtf(512));}
+        private void write(FriendlyByteBuf b){b.writeByte(stage);b.writeByte(level);b.writeBoolean(plan);b.writeInt(known);b.writeByte(now);b.writeVarIntArray(percent);b.writeVarIntArray(price);b.writeVarIntArray(have);b.writeInt(houses);b.writeInt(stores);b.writeUtf(text,512);}
+    }
+    /** {@code village} is -1 where there is none. {@code mine}: may change it. {@code missing}: starter buildings which do not stand yet. {@code open}: show the screen now. */
+    public record State(int village,boolean mine,String owner,int coming,int limit,int beds,int meals,boolean call,int missing,List<Person> people,List<Stock> stock,List<Place> places,List<Remote> remotes,Growth growth,Hall hall,List<Friend> friends,List<String> lines,boolean open,boolean done,String answer) implements CustomPacketPayload {
+        public static final Type<State> TYPE=new Type<>(Identifier.fromNamespaceAndPath("kinhaven","desk_state"));
+        public static final StreamCodec<FriendlyByteBuf,State> CODEC=StreamCodec.ofMember(State::write,State::read);
+        public static final State NONE=new State(-1,false,"",0,0,0,0,false,0,List.of(),List.of(),List.of(),List.of(),Growth.NONE,Hall.NONE,List.of(),List.of(),false,true,"");
+        private static <T> void put(FriendlyByteBuf b,List<T> l,BiConsumer<T,FriendlyByteBuf> w){b.writeVarInt(l.size());for(T t:l)w.accept(t,b);}
+        private static <T> List<T> get(FriendlyByteBuf b,Function<FriendlyByteBuf,T> r){int n=b.readVarInt();if(n<0||n>256)throw new io.netty.handler.codec.DecoderException("Too long");List<T> l=new ArrayList<>();for(int i=0;i<n;i++)l.add(r.apply(b));return l;}
+        private void write(FriendlyByteBuf b){
+            b.writeInt(village);b.writeBoolean(mine);b.writeUtf(owner,64);for(int i:new int[]{coming,limit,beds,meals})b.writeInt(i);b.writeBoolean(call);b.writeInt(missing);
+            put(b,people,Person::write);put(b,stock,Stock::write);put(b,places,Place::write);put(b,remotes,Remote::write);growth.write(b);hall.write(b);put(b,friends,Friend::write);put(b,lines,(s,x)->x.writeUtf(s,1024));b.writeBoolean(open);b.writeBoolean(done);b.writeUtf(answer,512);
+        }
+        private static State read(FriendlyByteBuf b){
+            return new State(b.readInt(),b.readBoolean(),b.readUtf(64),b.readInt(),b.readInt(),b.readInt(),b.readInt(),b.readBoolean(),b.readInt(),get(b,Person::new),get(b,Stock::new),get(b,Place::new),get(b,Remote::new),new Growth(b),new Hall(b),get(b,Friend::new),get(b,x->x.readUtf(1024)),b.readBoolean(),b.readBoolean(),b.readUtf(512));
+        }
+        @Override public Type<State> type(){return TYPE;}
+        /** An answer stays until the next one. */
+        public State keeping(State old){return answer.isEmpty()&&!old.answer.isEmpty()&&old.village==village&&!open?new State(village,mine,owner,coming,limit,beds,meals,call,missing,people,stock,places,remotes,growth,hall,friends,lines,open,old.done,old.answer):this;}
+        public State silent(){return new State(village,mine,owner,coming,limit,beds,meals,call,missing,people,stock,places,remotes,growth,hall,friends,lines,false,true,"");}
+        public Place place(boolean wood){for(Place p:places)if(p.wood==wood)return p;return null;}
+    }
+}

@@ -1,0 +1,12 @@
+# ビルドと実行の生成物
+/build/
+.gradle/
+run/
+logs/
+results/
+release/
+*.log
+# エディター
+.idea/
+*.iml
+.vscode/

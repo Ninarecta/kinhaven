@@ -1,0 +1,262 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
+    id 'maven-publish'
+}
+version = '0.1.0-alpha.1'
+group = 'kinhaven'
+base { archivesName = 'kinhaven' }
+repositories { mavenCentral(); maven { url = 'https://maven.fabricmc.net/' } }
+dependencies {
+    minecraft 'com.mojang:minecraft:26.4.1'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.170.1+26.4.1'
+}
+java { toolchain.languageVersion = JavaLanguageVersion.of(25); withSourcesJar() }
+tasks.named('jar') { from('LICENSE'); from('licenses') { into 'licenses' } }
+tasks.named('sourcesJar') { from('LICENSE'); from('licenses') { into 'licenses' } }
+// 配る用のjar。試験のコードを入れない: ./gradlew releaseJar → build/release/kinhaven-<版>.jar
+tasks.register('releaseJar', Zip) {
+    from(zipTree(tasks.named('jar').flatMap { it.archiveFile })) {
+        // LeaveProbe は、地図のコードから呼ばれる (設定がなければ何もしない)。
+        exclude { it.path ==~ /kinhaven\/(.*\/)?[A-Za-z]*(Probe|Check|Experiment)(\$.*)?\.class/ && !it.name.startsWith('LeaveProbe') }
+        filesMatching('fabric.mod.json') { filter { it.contains('gametest') || it.trim().startsWith('"kinhaven.StartProbe"') || it.trim().startsWith('"kinhaven.StartProbe') ? null : it } }
+    }
+    archiveFileName = "kinhaven-${project.version}.jar"
+    destinationDirectory = layout.buildDirectory.dir('release')
+}
+tasks.register('verifySnapshots', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'kinhaven.SnapshotCheck'
+    args projectDir.absolutePath
+}
+tasks.register('verifyPerformanceLog', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'kinhaven.PerformanceLogCheck'
+    args layout.buildDirectory.dir('verification/performance-csv').get().asFile.absolutePath
+}
+tasks.register('verifyVillageRaids', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'kinhaven.VillageRaidLogicCheck'
+}
+tasks.register('verifyRaidSnapshots', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'kinhaven.RaidSnapshotCheck'
+    args projectDir.absolutePath
+}
+// 国どうしの同盟と戦争を、条件を変えて何度も計算する: experimentRealms --args='150 30'
+tasks.register('experimentRealms', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'kinhaven.realm.RealmExperiment'
+    jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+}
+tasks.register('verifyMap', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'kinhaven.map.client.MapCheck'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 25 }
+processResources { inputs.property 'version', project.version; filesMatching('fabric.mod.json') { expand version:project.version } }
+loom {
+    runs {
+        client {
+            client()
+            runDir 'run/client'
+            property 'colony.performanceLog', 'true'
+            programArgs '--username', 'ColonyTester', '--width', '1280', '--height', '800'
+            vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+        }
+        colonyTest {
+            server()
+            def tag = "${project.findProperty('probeMode') ?: 'ledger'}-${project.findProperty('probeVillages') ?: '100'}-${project.findProperty('probeLoaded') ?: '1'}-${project.findProperty('probeRepeat') ?: '1'}"
+            runDir "run/tests/${tag}"
+            property 'fabric-api.gametest'
+            property 'fabric-api.gametest.filter', 'kinhaven:colony_probe_integration'
+            property 'fabric-api.gametest.report-file', rootProject.file("results/${tag}-report.xml").absolutePath
+            if (project.hasProperty('probeJfr')) vmArgs "-XX:StartFlightRecording=settings=profile,filename=${rootProject.file("results/${tag}.jfr").absolutePath}"
+            property 'colony.probe.mode', project.findProperty('probeMode')?.toString() ?: 'ledger'
+            property 'colony.probe.villages', project.findProperty('probeVillages')?.toString() ?: '100'
+            property 'colony.probe.loaded', project.findProperty('probeLoaded')?.toString() ?: '1'
+            property 'colony.probe.repeat', project.findProperty('probeRepeat')?.toString() ?: '1'
+            property 'colony.probe.output', rootProject.file('results').absolutePath
+            vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+        }
+        // 同じワールドを、書く側と読む側の2つのサーバーで順に起動する
+        ['write', 'read'].each { phase ->
+            create("villageCore${phase.capitalize()}Test") {
+                server()
+                def n = project.findProperty('coreRepeat')?.toString() ?: '1'
+                runDir "run/tests/village-core-${n}"
+                property 'fabric-api.gametest'
+                property 'fabric-api.gametest.filter', "kinhaven:village_core_probe_${phase}"
+                property 'fabric-api.gametest.report-file', rootProject.file("results/village-core-${n}-${phase}-report.xml").absolutePath
+                property 'colony.core.repeat', n
+                property 'colony.probe.output', rootProject.file('results').absolutePath
+                vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+            }
+        }
+        // 仕事と食事。write と read は同じワールドを続けて使う
+        ['days', 'faults', 'bread', 'cheer', 'crops', 'family', 'write', 'read'].each { phase ->
+            create("villageLife${phase.capitalize()}Test") {
+                server()
+                def n = project.findProperty('lifeRepeat')?.toString() ?: '1'
+                runDir "run/tests/village-life-${phase in ['write', 'read'] ? 'restart' : phase}-${n}"
+                property 'fabric-api.gametest'
+                property 'fabric-api.gametest.filter', "kinhaven:village_life_probe_${phase}"
+                property 'fabric-api.gametest.report-file', rootProject.file("results/village-life-${phase}-${n}-report.xml").absolutePath
+                property 'colony.life.repeat', n
+                property 'colony.probe.output', rootProject.file('results').absolutePath
+                vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+            }
+        }
+        // 部屋の認識。sleep と wake は同じワールドを続けて使う
+        ['shapes', 'commands', 'sleep', 'wake'].each { phase ->
+            create("rooms${phase.capitalize()}Test") {
+                server()
+                def n = project.findProperty('roomRepeat')?.toString() ?: '1'
+                runDir "run/tests/rooms-${phase in ['sleep', 'wake'] ? 'restart' : phase}-${n}"
+                property 'fabric-api.gametest'
+                property 'fabric-api.gametest.filter', "kinhaven:room_probe_${phase}"
+                property 'fabric-api.gametest.report-file', rootProject.file("results/rooms-${phase}-${n}-report.xml").absolutePath
+                property 'colony.room.repeat', n
+                property 'colony.probe.output', rootProject.file('results').absolutePath
+                vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+            }
+        }
+        // 村コアの村への襲撃。save と resume は同じワールドを続けて使う
+        ['calm', 'orders', 'away', 'win', 'lose', 'shelter', 'timeout', 'save', 'resume', 'crowd'].each { phase ->
+            create("coreRaid${phase.capitalize()}Test") {
+                server()
+                def n = project.findProperty('coreRaidRepeat')?.toString() ?: '1'
+                runDir "run/tests/core-raid-${phase in ['save', 'resume'] ? 'restart' : phase}-${n}"
+                property 'fabric-api.gametest'
+                property 'fabric-api.gametest.filter', "kinhaven:raid_probe_${phase}"
+                property 'fabric-api.gametest.report-file', rootProject.file("results/core-raid-${phase}-${n}-report.xml").absolutePath
+                property 'colony.raids.repeat', n
+                property 'colony.probe.output', rootProject.file('results').absolutePath
+                vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+            }
+        }
+        // 段階5の通し確認。crash と recover、old は決まったワールドを続けて使う
+        ['run', 'soak', 'crash', 'recover', 'old', 'orders'].each { phase ->
+            create("town${phase.capitalize()}Test") {
+                server()
+                def people = project.findProperty('townPeople')?.toString() ?: '10'
+                def tag = "${phase in ['crash', 'recover'] ? 'crash' : phase}-${people}-${project.findProperty('townRepeat') ?: '1'}"
+                runDir project.findProperty('townWorld')?.toString() ?: "run/tests/town-${tag}"
+                property 'fabric-api.gametest'
+                property 'fabric-api.gametest.filter', "kinhaven:town_probe_${phase}"
+                property 'fabric-api.gametest.report-file', rootProject.file("results/town-${phase}-${people}-${project.findProperty('townRepeat') ?: '1'}-report.xml").absolutePath
+                property 'colony.town.people', people
+                property 'colony.town.repeat', project.findProperty('townRepeat')?.toString() ?: '1'
+                property 'colony.town.old', project.findProperty('townOld')?.toString() ?: ''
+                property 'colony.probe.output', rootProject.file('results').absolutePath
+                if (project.hasProperty('townJfr')) vmArgs "-XX:StartFlightRecording:settings=profile,filename=${rootProject.file("results/town-${tag}.jfr").absolutePath},method-trace=net.minecraft.world.entity.ai.navigation.PathNavigation::createPath;net.minecraft.world.level.pathfinder.PathFinder::findPath;net.minecraft.world.entity.ai.village.poi.PoiManager;net.minecraft.world.entity.ai.Brain::tick"
+                vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+            }
+        }
+        // 地図のサーバー側。data は送る内容、trade は隊商、events は出来事 (again はその続きの再起動)、orders は命令、load は負荷
+        ['data', 'trade', 'events', 'again', 'orders', 'load'].each { phase ->
+            create("map${phase.capitalize()}Test") {
+                server()
+                def n = project.findProperty('mapRepeat')?.toString() ?: '1'
+                runDir "run/tests/map-${phase == 'again' ? 'events' : phase}-${n}"
+                property 'fabric-api.gametest'
+                property 'fabric-api.gametest.filter', "kinhaven:map_probe_${phase}"
+                property 'fabric-api.gametest.report-file', rootProject.file("results/map-${phase}-${n}-report.xml").absolutePath
+                property 'colony.map.repeat', n
+                property 'colony.map.town', project.hasProperty('mapTown').toString()
+                property 'colony.map.old', project.hasProperty('mapOld').toString()
+                property 'colony.map.villages', project.findProperty('mapVillages')?.toString() ?: '1000'
+                property 'colony.probe.output', rootProject.file('results').absolutePath
+                vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+            }
+        }
+        // 実際のクライアントで地図を操作して撮影する。ふだんのワールド (run/client) とは別のフォルダーを使う
+        mapClientTest {
+            client()
+            def n = project.findProperty('mapRepeat')?.toString() ?: '1'
+            runDir "run/tests/map-client-${n}"
+            // host と guest、first と second は、2つのクライアントを同時に動かす (tools/run-together.py、tools/run-dedicated.py)
+            programArgs '--username', project.findProperty('mapPart') in ['guest', 'second'] ? 'ColonyGuest' : 'ColonyTester', '--width', '1280', '--height', '800'
+            property 'fabric.client.gametest'
+            property 'colony.map.signs', rootProject.file("run/tests/together-${project.findProperty('mapSigns') ?: '1'}").absolutePath
+            property 'colony.performanceLog', 'false'
+            property 'colony.map.repeat', n
+            property 'colony.map.part', project.findProperty('mapPart')?.toString() ?: 'see'
+            property 'colony.towns.seed', project.findProperty('townsSeed')?.toString() ?: 'start'
+            property 'colony.towns.most', project.findProperty('townsMost')?.toString() ?: '8'
+            property 'colony.hills.ticks', project.findProperty('hillsTicks')?.toString() ?: '40000'
+            property 'colony.hills.seed', project.findProperty('hillsSeed')?.toString() ?: '20261225'
+            property 'colony.map.town', project.hasProperty('mapTown').toString()
+            property 'colony.probe.output', rootProject.file('results').absolutePath
+            vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+        }
+        // ふつうのクライアントのまま、地図を使ってワールドを出入りする
+        mapLeaveTest {
+            client()
+            def n = project.findProperty('mapRepeat')?.toString() ?: '1'
+            runDir "run/tests/map-leave-${n}"
+            programArgs '--username', 'ColonyTester', '--width', '1280', '--height', '800'
+            property 'colony.performanceLog', 'false'
+            property 'colony.map.leave', 'true'
+            property 'colony.map.repeat', n
+            property 'colony.probe.output', rootProject.file('results').absolutePath
+            vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+        }
+        // 100人の動き出し。-PstartMode=jobs|spread、-PstartJfr=true で2つの山の処理時間も記録する
+        start100Test {
+            server()
+            def tag = "${project.findProperty('startMode') ?: 'jobs'}-${project.findProperty('startRepeat') ?: '1'}"
+            runDir "run/tests/start100-${tag}"
+            property 'fabric-api.gametest'
+            property 'fabric-api.gametest.filter', 'kinhaven:start_probe_start100'
+            property 'fabric-api.gametest.report-file', rootProject.file("results/start100-${tag}-report.xml").absolutePath
+            property 'colony.start.mode', project.findProperty('startMode')?.toString() ?: 'jobs'
+            property 'colony.start.repeat', project.findProperty('startRepeat')?.toString() ?: '1'
+            property 'colony.probe.output', rootProject.file('results').absolutePath
+            if (project.hasProperty('startJfr')) vmArgs "-XX:StartFlightRecording:filename=${rootProject.file("results/start100-${tag}.jfr").absolutePath},method-trace=net.minecraft.world.entity.ai.navigation.PathNavigation::createPath;net.minecraft.world.level.pathfinder.PathFinder::findPath;kinhaven.work.FieldIndex::scan;kinhaven.work.VillageLife::tick"
+            vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+        }
+        villageRaidTest {
+            server()
+            def people = project.findProperty('raidResidents')?.toString() ?: '0'
+            def tag = "remote-raid-${project.findProperty('raidVillages') ?: '1000'}-${project.findProperty('raidScenes') ?: '0'}-${project.findProperty('raidRepeat') ?: '1'}" + (people != '0' ? "-local${people}" : '')
+            runDir "run/tests/${tag}"
+            property 'fabric-api.gametest'
+            property 'fabric-api.gametest.filter', 'kinhaven:remote_raid_probe_remote'
+            property 'fabric-api.gametest.report-file', rootProject.file("results/${tag}-report.xml").absolutePath
+            property 'colony.raid.villages', project.findProperty('raidVillages')?.toString() ?: '1000'
+            property 'colony.raid.scenes', project.findProperty('raidScenes')?.toString() ?: '0'
+            property 'colony.raid.repeat', project.findProperty('raidRepeat')?.toString() ?: '1'
+            property 'colony.raid.residents', people
+            property 'colony.probe.output', rootProject.file('results').absolutePath
+            vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+        }
+    }
+}
+
+// 村コアと倉庫の試験。新しい番号で実行する: verifyVillageCore -PcoreRepeat=2
+tasks.register('verifyVillageCore') { dependsOn 'runVillageCoreWriteTest', 'runVillageCoreReadTest' }
+tasks.named('runVillageCoreReadTest') { mustRunAfter 'runVillageCoreWriteTest' }
+
+// 仕事と食事の試験。新しい番号で実行する: verifyVillageLife -PlifeRepeat=2
+tasks.register('verifyVillageLife') { dependsOn 'runVillageLifeFaultsTest', 'runVillageLifeWriteTest', 'runVillageLifeReadTest', 'runVillageLifeDaysTest' }
+tasks.named('runVillageLifeReadTest') { mustRunAfter 'runVillageLifeWriteTest' }
+
+// 部屋の認識の試験。新しい番号で実行する: verifyRooms -ProomRepeat=2
+tasks.register('verifyRooms') { dependsOn 'runRoomsShapesTest', 'runRoomsCommandsTest', 'runRoomsSleepTest', 'runRoomsWakeTest' }
+tasks.named('runRoomsWakeTest') { mustRunAfter 'runRoomsSleepTest' }
+
+// 村コアの村への襲撃の試験。新しい番号で実行する: verifyCoreRaids -PcoreRaidRepeat=2
+tasks.register('verifyCoreRaids') { dependsOn(['Calm', 'Orders', 'Away', 'Win', 'Lose', 'Shelter', 'Timeout', 'Save', 'Resume', 'Crowd'].collect { "runCoreRaid${it}Test" }) }
+tasks.named('runCoreRaidResumeTest') { mustRunAfter 'runCoreRaidSaveTest' }
+tasks.named('runMapAgainTest') { mustRunAfter 'runMapEventsTest' }
+
+// 地図の試験のクライアントは日本語で起動する
+tasks.named('runMapLeaveTest') { doFirst { def f = file("run/tests/map-leave-${project.findProperty('mapRepeat') ?: '1'}/options.txt"); if (!f.exists()) { f.parentFile.mkdirs(); f.text = 'lang:ja_jp\npauseOnLostFocus:false\nonboardAccessibility:false\n' } } }
+tasks.named('runMapClientTest') { doFirst { def f = file("run/tests/map-client-${project.findProperty('mapRepeat') ?: '1'}/options.txt"); if (!f.exists()) { f.parentFile.mkdirs(); f.text = 'lang:ja_jp\npauseOnLostFocus:false\nsyncChunkWrites:false\n' } } }

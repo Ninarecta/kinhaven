@@ -1,0 +1,1 @@
+{"required":true,"package":"kinhaven.mixin","compatibilityLevel":"JAVA_25","mixins":["BlockChangeMixin","FighterLootMixin","FarmlandMixin","PushMixin","RouteBudgetMixin"],"client":["MapBlockMixin","MapGuiMixin","MapWorldMixin"],"injectors":{"defaultRequire":1}}

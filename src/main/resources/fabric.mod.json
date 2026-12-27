@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "kinhaven",
+  "version": "${version}",
+  "name": "Kinhaven",
+  "description": "Place a village core and watch your village grow: residents of five kinds farm, mine, build houses of real materials, trade, raise families and defend their home. / 村コアを置くと、5つの種族の住民が畑、採掘、建築、交易、子育て、守りをして、村が育ちます。",
+  "authors": [],
+  "license": "GPL-3.0-only",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["kinhaven.ColonyPrototype"],
+    "fabric-client-gametest": ["kinhaven.map.client.MapClientProbe"],
+    "fabric-gametest": ["kinhaven.ColonyProbe", "kinhaven.RemoteRaidProbe", "kinhaven.VillageCoreProbe", "kinhaven.VillageLifeProbe",
+      "kinhaven.StartProbe", "kinhaven.RoomProbe", "kinhaven.RaidProbe", "kinhaven.TownProbe", "kinhaven.MapProbe", "kinhaven.TradeProbe", "kinhaven.GatherProbe", "kinhaven.NpcProbe", "kinhaven.CaptiveProbe", "kinhaven.FirstProbe", "kinhaven.BuildProbe"],
+    "client": ["kinhaven.ColonyClient", "kinhaven.map.client.MapClient", "kinhaven.resident.client.ResidentClient", "kinhaven.talk.client.TalkClient", "kinhaven.realm.client.RealmClient", "kinhaven.trade.client.TradeClient", "kinhaven.desk.client.DeskClient", "kinhaven.survey.client.SurveyClient"]
+  },
+  "mixins": ["kinhaven.mixins.json"],
+  "depends": {"fabricloader": ">=0.20.1", "fabric-api": "*", "minecraft": "26.4.1", "java": ">=25"}
+}
