@@ -48,7 +48,7 @@ final class RegionProbe {
             }
             p.check(all,"どの縮尺でも、画面1枚分が5秒以内に埋まる");
             c.runOnClient(m->((MapScreen)m.gui.screen()).camera.look(0,0));fill(0,0,64);c.runOnClient(m->MapScreen.trade=false);c.waitTicks(3);p.shot("region-no-trade");c.runOnClient(m->MapScreen.trade=true);
-            c.clickScreenButton("地方: ON");c.waitTicks(3);var off=p.shot("region-off");p.check(!MapScreen.region,"ボタンで消せる");c.clickScreenButton("地方: OFF");c.waitTicks(20);
+            p.push("地方: ON");c.waitTicks(3);var off=p.shot("region-off");p.check(!MapScreen.region,"ボタンで消せる");p.push("地方: OFF");c.waitTicks(20);
             int[] after=land(w);p.check(before[0]==after[0]&&before[1]==after[1],"土地を作らない: 読み込まれたチャンク "+before[0]+" → "+after[0]+"、保存された土地のファイル "+before[1]+" → "+after[1]);
             long[] n=w.getServer().computeOnServer(s->{var r=MapRegion.get(s.overworld());return new long[]{r.computed,r.computing,r.sentTiles,r.sentBytes};});
             p.note(String.format(Locale.ROOT,"計算した区画 %d (1つ平均 %.1f ms、別スレッド)、送った区画 %d、1つ平均 %d バイト",n[0],n[1]/1e6/n[0],n[2],n[3]/n[2]));

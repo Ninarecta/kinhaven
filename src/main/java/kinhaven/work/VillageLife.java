@@ -1,5 +1,6 @@
 package kinhaven.work;
 
+import kinhaven.Tr;
 import kinhaven.build.Bill;
 import kinhaven.build.Design;
 import kinhaven.build.Halls;
@@ -92,7 +93,7 @@ public final class VillageLife {
     public void salvage(int village,BlockPos at){deaths.add(new Death(village,at.immutable(),level.getGameTime()));}
 
     /** For tests: sizes of everything remembered besides the saved boards. */
-    public String remembered(){return "体 "+bodies.size()+" / 畑 "+fields.values().stream().mapToInt(FieldIndex::size).sum()+"株 / 落とし物 "+loose.values().stream().mapToInt(List::size).sum()+" / 待ち "+workers.size()+" / 行けない場所 "+places.size()+" / 死亡 "+deaths.size();}
+    public String remembered(){return Tr.of("体 %s / 畑 %s株 / 落とし物 %s / 待ち %s / 行けない場所 %s / 死亡 %s",bodies.size(),fields.values().stream().mapToInt(FieldIndex::size).sum(),loose.values().stream().mapToInt(List::size).sum(),workers.size(),places.size(),deaths.size());}
     /** Diagnostic: duration of the last tick. */
     public long lastNanos;
     public void tick(){long from=System.nanoTime();run();lastNanos=System.nanoTime()-from;}
@@ -109,7 +110,9 @@ public final class VillageLife {
                 if(guards.closed(v.id,now))for(Job j:new ArrayList<>(b.jobs()))if(j.kind==Job.Kind.MINE)end(b,j,bodies.get(j.worker),WorkBoard.Outcome.ALARM);}
             if(alarm.test(level,b.village)){
                 // Goods in hand stay there; a new job is found for them afterwards.
-                for(Job j:new ArrayList<>(b.jobs())){end(b,j,bodies.get(j.worker),WorkBoard.Outcome.ALARM);state.setDirty();}continue;
+                for(Job j:new ArrayList<>(b.jobs())){end(b,j,bodies.get(j.worker),WorkBoard.Outcome.ALARM);state.setDirty();}
+                // Monsters are down in caves, and whoever has no way out of one can not get into a house.
+                if((now+b.village)%60==0&&b.settlers().stream().anyMatch(s->astray(v,bodies.get(s.id))))rescue(b,v);continue;
             }
             active.add(b);if((now+b.village)%10==0)tread(v,b);if((now+b.village)%100==0)sheep.put(b.village,Halls.knows(level,b.village,Study.SHEPHERD)?level.getEntitiesOfClass(Sheep.class,box(v).inflate(16,0,16),e->e.isAlive()):List.of());
             if((now+b.village)%100==0)loose.put(b.village,level.getEntitiesOfClass(ItemEntity.class,box(v),e->e.entityTags().contains(GOODS_TAG)&&e.isAlive()));
@@ -120,7 +123,7 @@ public final class VillageLife {
         WorkBoard searched=active.get((int)(now%active.size()));fields.computeIfAbsent(searched.village,k->new FieldIndex(villages.byId(k))).scan(level);
         assignOne(active,villages,now);
         if(now%100==0){Sites sites=Sites.get(level);sites.tidy(level);for(var s:sites.all)if(s.wood)sites.plant(level,s);else{help(s);if(s.tunnel())Tunnel.later(level,s);}}
-        if(now%200==0)for(WorkBoard b:active)rescue(b,villages.byId(b.village));
+        if(now%200==0)for(WorkBoard b:active){rescue(b,villages.byId(b.village));refill(b);}
         if(now%1200==0)places.values().removeIf(r->r.at+2400<now);
     }
     private static AABB box(CoreVillage v){var a=v.area();return new AABB(a.minX(),v.core.getY()-24,a.minZ(),a.maxX()+1,v.core.getY()+24,a.maxZ()+1);}
@@ -137,12 +140,37 @@ public final class VillageLife {
     public Vigor.Comfort comfort(UUID id){return rest.getOrDefault(id,Vigor.Comfort.NONE);}
     /** Whether what it liked is less than a day ago. */
     public boolean treated(Settler s){long d=level.getOverworldClockTime()-s.treat;return s.treat>=0&&d>=0&&d<Vigor.LASTS;}
-    /** Gives the tasks which there are to those who are good at them. Children and whoever is not here keep theirs. */
+    // ---- how many for each task ----
+    private boolean grown(Settler s){WorkerBody w=bodies.get(s.id);return w==null||!w.child();}
+    private int count(WorkBoard b,Role r){return (int)b.settlers().stream().filter(s->s.role==r&&grown(s)).count();}
+    private boolean gifted(Settler s,Role r){WorkerBody w=bodies.get(s.id);return w!=null&&Vigor.gifted(w.race(),r);}
+    /** Of those without a task the one who does this best, and rather nobody who is good at something else. Null when everybody has one. */
+    private Settler pick(WorkBoard b,Role r){
+        return b.settlers().stream().filter(s->s.role==Role.ANY&&!s.fixed&&grown(s)).min(Comparator.<Settler>comparingInt(s->gifted(s,r)?0:java.util.Arrays.stream(Role.values()).noneMatch(x->gifted(s,x))?1:2).thenComparingInt(s->r==Role.FARMER?-s.farming:s.farming).thenComparing(s->s.id)).orElse(null);
+    }
+    /** One more for a task, or one fewer. The number stays: when one of them is gone, somebody without a task takes over. */
+    public Sites.Said crew(CoreVillage v,int role,int by){
+        if(role<=0||role>=Role.values().length||Math.abs(by)!=1)return new Sites.Said(false,Tr.of("知らない担当です。"));WorkBoard b=WorkState.get(level).boardOrCreate(v.id);Role r=Role.values()[role];Settler s;
+        if(by>0){s=pick(b,r);if(s==null)return new Sites.Said(false,Tr.of("「おまかせ」の人がもういません。ほかの担当を1人減らしてから、増やしてください。"));s.role=r;}
+        else{s=b.settlers().stream().filter(x->x.role==r&&!x.fixed&&grown(x)).min(Comparator.<Settler>comparingInt(x->gifted(x,r)?1:0).thenComparingInt(x->r==Role.FARMER?x.farming:-x.farming).thenComparing(x->x.id)).orElse(null);
+            if(s==null)return new Sites.Said(false,count(b,r)>0?Tr.of("「%s」の人は、担当を固定してあります。「住民」の画面で外せます。",r.label):Tr.of("「%s」の人はいません。",r.label));s.role=Role.ANY;}
+        Works works=Works.get(level);works.of(v.id).crew[role]=count(b,r);works.setDirty();WorkState.get(level).setDirty();
+        return new Sites.Said(true,by>0?Tr.of("%sを「%s」にしました。今 %s人です。%s",s.name,r.label,count(b,r),gifted(s,r)?Tr.of("得意な仕事です。"):""):Tr.of("%sを「おまかせ」に戻しました。「%s」は今 %s人です。",s.name,r.label,count(b,r)));
+    }
+    /** The owner has given this one a task by name: numbers follow. */
+    public void named(CoreVillage v,Role before,Role after){WorkBoard b=WorkState.get(level).boardOrCreate(v.id);Works works=Works.get(level);for(Role r:new Role[]{before,after})if(works.of(v.id).crew[r.ordinal()]>=0)works.of(v.id).crew[r.ordinal()]=count(b,r);works.setDirty();}
+    /** Fills up what death or a move has left open. */
+    private void refill(WorkBoard b){
+        int[] want=Works.get(level).of(b.village).crew;for(Role r:Role.values())if(r!=Role.ANY&&want[r.ordinal()]>count(b,r)){Settler s=pick(b,r);if(s!=null){s.role=r;WorkState.get(level).setDirty();}}
+    }
+    /** Grown people who are up and have nothing to do. */
+    public int idle(CoreVillage v){WorkBoard b=WorkState.get(level).board(v.id);return b==null||alarm.test(level,v.id)?0:(int)b.settlers().stream().filter(s->{WorkerBody w=bodies.get(s.id);return w!=null&&!w.child()&&!w.away()&&w.ready()&&b.jobOf(s.id)==null&&Goods.carried(w.pack()).isEmpty();}).count();}
+    /** Gives the tasks which there are to those who are good at them. Children, whoever is not here, and whoever is to keep its task do. */
     public Sites.Said suit(CoreVillage v){
-        WorkBoard b=WorkState.get(level).boardOrCreate(v.id);List<Settler> all=new ArrayList<>();for(Settler s:b.settlers()){WorkerBody w=bodies.get(s.id);if(w!=null&&w.race()!=null&&!w.child()&&!w.away())all.add(s);}
-        if(all.stream().allMatch(s->s.role==Role.ANY))return new Sites.Said(false,"担当のある人がいません。先に、要る担当を決めてください。");
+        WorkBoard b=WorkState.get(level).boardOrCreate(v.id);List<Settler> all=new ArrayList<>();for(Settler s:b.settlers()){WorkerBody w=bodies.get(s.id);if(w!=null&&w.race()!=null&&!w.child()&&!w.away()&&!s.fixed)all.add(s);}
+        if(all.stream().allMatch(s->s.role==Role.ANY))return new Sites.Said(false,Tr.of("担当のある人がいません。先に、要る担当を決めてください。"));
         int n=Vigor.suit(all,s->bodies.get(s.id).race());long good=all.stream().filter(s->Vigor.gifted(bodies.get(s.id).race(),s.role)).count(),of=all.stream().filter(s->s.role!=Role.ANY).count();WorkState.get(level).setDirty();
-        return new Sites.Said(true,(n==0?"これ以上は、得意な人に替えられません。":n+"人の担当を入れ替えました。担当ごとの人数は同じです。")+"担当のある"+of+"人のうち、"+good+"人が得意な仕事です。");
+        return new Sites.Said(true,Tr.of("%s担当のある%s人のうち、%s人が得意な仕事です。",n==0?Tr.of("これ以上は、得意な人に替えられません。"):Tr.of("%s人の担当を入れ替えました。担当ごとの人数は同じです。",n),of,good));
     }
     /** How much faster than usual it does this, in hundredths. */
     public int vigor(Settler s,Role what){WorkerBody w=bodies.get(s.id);return (w!=null&&Vigor.gifted(w.race(),what)?Vigor.GIFT:0)+comfort(s.id).stars()*Vigor.STAR+(treated(s)?Vigor.TREAT:0);}
@@ -159,11 +187,11 @@ public final class VillageLife {
     }
     /** A player gave it something it likes. */
     public void treated(UUID id){WorkBoard b=WorkState.get(level).boardOf(id);if(b==null)return;b.settler(id).treat=level.getOverworldClockTime();WorkState.get(level).setDirty();}
-    /** What a dead resident carried stays until somebody collects it. */
+    /** What a dead resident carried stays until somebody collects it; its tool and armour until the player does. */
     private void markDropped(long now){
         var it=deaths.iterator();while(it.hasNext()){
             Death d=it.next();if(now<=d.time)continue;it.remove();
-            for(ItemEntity e:level.getEntitiesOfClass(ItemEntity.class,new AABB(d.at).inflate(3)))if(e.getAge()<=now-d.time+1&&(Goods.keeps(e.getItem())||ordered(d.village,e.getItem().getItem()))&&e.getItem().getComponentsPatch().isEmpty()){e.addTag(GOODS_TAG);e.setUnlimitedLifetime();}
+            for(ItemEntity e:level.getEntitiesOfClass(ItemEntity.class,new AABB(d.at).inflate(3)))if(e.getAge()<=now-d.time+1&&(Goods.keeps(e.getItem())||ordered(d.village,e.getItem().getItem()))&&e.getItem().getComponentsPatch().isEmpty()){e.addTag(GOODS_TAG);e.setUnlimitedLifetime();}else if(e.getAge()<=now-d.time+1&&e.getItem().isDamageableItem())e.setUnlimitedLifetime();
         }
     }
 
@@ -247,6 +275,8 @@ public final class VillageLife {
         List<Sheep> all=sheep.getOrDefault(v.id,List.of());if(all.isEmpty()||s.fullness<=0||stores.isEmpty()||meals(v)<b.settlers().size()*2)return null;
         Sheep best=null;for(Sheep e:all)if(e.isAlive()&&e.readyForShearing()&&!b.isReserved(e.getUUID())&&allowed(s.id,e.blockPosition(),now)&&(best==null||w.distanceTo(e.blockPosition())<w.distanceTo(best.blockPosition())))best=e;if(best==null)return null;
         int held=0;for(BlockPos p:stores)for(var e:Goods.carried(chest(p)).entrySet())if(new ItemStack(e.getKey()).is(net.minecraft.tags.ItemTags.WOOL))held+=e.getValue();if(held>=WOOL)return null;
+        // No wool is worth a walk through a cave.
+        BlockPos at=best.blockPosition();if(!w.near(at)){if(!route(w,at,now))return Assignment.NO_ROUTE;if(w.dark()){failed(s.id,at,now);return null;}}
         Map<Item,Integer> yield=Map.of(wool(best),3);BlockPos p=storeFor(b,stores,yield);return p==null?null:start(b,Job.Kind.SHEAR,w,best.blockPosition(),p,yield,List.of(),best.getUUID(),now);
     }
 
@@ -254,16 +284,16 @@ public final class VillageLife {
     /** How often somebody walked over this grass lately. */
     private final Map<Integer,Map<Long,Integer>> trodden=new HashMap<>();
     private static final int PATH=8;
-    private boolean road(BlockPos p){return level.getBlockState(p).is(Blocks.COBBLESTONE);}
+    private boolean road(BlockPos p){BlockState s=level.getBlockState(p);return s.is(Blocks.COBBLESTONE)||s.is(Blocks.COBBLESTONE_STAIRS);}
     /** Where residents walk again and again the ground becomes a road of cobblestone, one block at a time, out of what the warehouses can spare. */
     private void tread(CoreVillage v,WorkBoard b){
         if(!Halls.knows(level,v.id,Study.ROADS))return;Works.Village rules=Works.get(level).of(v.id);Map<Long,Integer> all=trodden.computeIfAbsent(v.id,k->new HashMap<>());if(rules.rule(Works.ROADS)==0){all.clear();return;}
         if(level.getGameTime()%12000<10){all.replaceAll((p,n)->n/2);all.values().removeIf(n->n==0);}
         for(Settler s:b.settlers()){
-            WorkerBody w=bodies.get(s.id);if(w==null||w.away()||w.sleeping()||!w.steady()||b.jobOf(s.id)==null)continue;BlockPos feet=BlockPos.containing(w.position().add(0,.01,0)),p=feet.below();BlockState g=level.getBlockState(p);
+            WorkerBody w=bodies.get(s.id);if(w==null||w.away()||w.sleeping()||!w.steady()||b.jobOf(s.id)==null)continue;BlockPos feet=BlockPos.containing(w.position().add(0,.01,0)),p=feet.below();BlockState g=level.getBlockState(p);if(g.is(Blocks.COBBLESTONE)&&level.canSeeSky(feet)&&v.area().contains(p.getX(),p.getZ())){kinhaven.street.Streets.walked(level,v,b,rules,p);continue;}
             if(!(g.is(Blocks.GRASS_BLOCK)||g.is(Blocks.DIRT)||g.is(Blocks.COARSE_DIRT)||g.is(Blocks.DIRT_PATH))||!level.canSeeSky(feet)||!v.area().contains(p.getX(),p.getZ()))continue;if(all.merge(p.asLong(),1,Integer::sum)<PATH)continue;all.remove(p.asLong());
             // Neither where trees grow again, nor where something will be built, nor beside a field.
-            if(Sites.get(level).of(v.id).stream().anyMatch(x->x.wood&&x.holds(p))||planned(rules.plan,p)||planned(rules.next,p)||Direction.Plane.HORIZONTAL.stream().anyMatch(d->level.getBlockState(p.relative(d)).is(Blocks.FARMLAND)))continue;BlockState on=level.getBlockState(feet);if(!on.isAir()&&!on.canBeReplaced())continue;
+            if(Sites.get(level).of(v.id).stream().anyMatch(x->x.wood&&x.holds(p))||rules.plans().stream().anyMatch(x->planned(x,p))||Direction.Plane.HORIZONTAL.stream().anyMatch(d->level.getBlockState(p.relative(d)).is(Blocks.FARMLAND)))continue;BlockState on=level.getBlockState(feet);if(!on.isAir()&&!on.canBeReplaced())continue;
             if(free(v,Items.COBBLESTONE)<1)return;spend(v,Items.COBBLESTONE,1);WorkBoard.add(b.used,Items.COBBLESTONE,1);if(!on.isAir())level.setBlock(feet,Blocks.AIR.defaultBlockState(),3);level.setBlock(p,Blocks.COBBLESTONE.defaultBlockState(),3);laid++;
         }
     }
@@ -279,7 +309,18 @@ public final class VillageLife {
     /** The chest where this resident gets a better tool, or puts away one which is of no use. Null when it has what it needs. */
     private BlockPos rack(Settler s,WorkerBody w,List<BlockPos> stores){
         double best=s.role.speed(w.tool());BlockPos at=null;if(s.role!=Role.ANY)for(BlockPos p:stores){Container c=chest(p);for(int i=0;i<c.getContainerSize();i++){double v=s.role.speed(c.getItem(i));if(v>best+.01){best=v;at=p;}}}
-        if(at!=null||w.tool().isEmpty()||s.role.speed(w.tool())>0)return at;for(BlockPos p:stores){Container c=chest(p);for(int i=0;i<c.getContainerSize();i++)if(c.getItem(i).isEmpty())return p;}return null;
+        if(at!=null)return at;for(BlockPos p:stores)if(gear(s,w,chest(p),false))return p;if(w.tool().isEmpty()||s.role.speed(w.tool())>0)return null;for(BlockPos p:stores){Container c=chest(p);for(int i=0;i<c.getContainerSize();i++)if(c.getItem(i).isEmpty())return p;}return null;
+    }
+    /** Whether a guard finds better armour here, or a bow if it has none; or whoever is no guard has some to put away. {@code take}: does it, each piece in the place of the one before. */
+    private static boolean gear(Settler s,WorkerBody w,Container c,boolean take){
+        boolean guard=s.role==Role.GUARD,any=false;
+        for(var at:Gear.SLOTS){
+            ItemStack old=w.worn(at);if(!guard&&old.isEmpty())continue;double best=guard?Gear.worth(old,at):0;int slot=-1;
+            for(int i=0;i<c.getContainerSize();i++){ItemStack x=c.getItem(i);if(!guard){if(x.isEmpty()){slot=i;break;}continue;}double n=x.isEmpty()?0:Gear.worth(x,at);if(n>best+.01){best=n;slot=i;}}
+            if(slot<0)continue;any=true;if(!take)return true;ItemStack now=c.getItem(slot).copy();c.setItem(slot,old.copy());w.put(at,now);
+        }
+        if(guard==w.bow().isEmpty())for(int i=0;i<c.getContainerSize();i++){ItemStack x=c.getItem(i);if(guard?!Gear.bow(x):!x.isEmpty())continue;any=true;if(!take)return true;ItemStack now=x.copy();c.setItem(i,w.bow().copy());w.bow(now);break;}
+        if(any)c.setChanged();return any;
     }
     /** Changes places with what it held before, so that nothing is lost and no more room is needed. */
     private boolean equip(Settler s,WorkerBody w,Container c){
@@ -336,7 +377,7 @@ public final class VillageLife {
         if(!idle&&d.kind!=Design.Kind.FIELD&&meals(v)<b.settlers().size()*2)return null;
         long busy=b.jobs().stream().filter(this::building).count();boolean own=s.role==Role.BUILDER;if(busy>=(own?2*BUILDERS:BUILDERS)||!own&&!help&&(specialist(b,Role.BUILDER)||busy>=Math.max(1,b.settlers().size()/3)))return null;
         if(!p.ready){
-            if(busy>0)return null;BlockPos at=edge(p,d,p.corner.offset(d.w/2,1,d.d),s,w,b,now);if(at==null){Planner.unreachable(level,v,p);return null;}
+            if(busy>0)return null;BlockPos at=edge(p,d,p.corner.offset(d.sea()!=null?new BlockPos(d.w/2,1,d.d):d.door().above()),s,w,b,now);if(at==null){Planner.unreachable(level,v,p);return null;}
             Assignment a=start(b,Job.Kind.BUILD,w,at,stores.getFirst(),Map.of(),List.of(at),null,now);if(a==Assignment.NO_ROUTE)Planner.unreachable(level,v,p);return a;
         }
         if(p.real)return supply(v,b,s,w,stores,now,p,d);
@@ -432,8 +473,8 @@ public final class VillageLife {
     }
     /** What the mason waits for, or nothing. */
     public String masonry(CoreVillage v){
-        int stone=lack(v,Items.STONE),glass=lack(v,Items.GLASS);if(stone+glass==0)return "";var stock=supplies(v);if(kilns.getOrDefault(v.id,List.of()).isEmpty())return "倉庫から"+TABLE_RANGE+"ブロック以内にかまどを置くと、石工が石やガラスを焼けます";
-        if(stock.applyAsInt(Items.COAL)==0)return "石炭がないので、石工が石やガラスを焼けません";return stone>0&&stock.applyAsInt(Items.COBBLESTONE)>0||glass>0&&stock.applyAsInt(Items.SAND)>0?"石工が石やガラスを焼きます":"";
+        int stone=lack(v,Items.STONE),glass=lack(v,Items.GLASS);if(stone+glass==0)return "";var stock=supplies(v);if(kilns.getOrDefault(v.id,List.of()).isEmpty())return Tr.of("倉庫から%sブロック以内にかまどを置くと、石工が石やガラスを焼けます",TABLE_RANGE);
+        if(stock.applyAsInt(Items.COAL)==0)return Tr.of("石炭がないので、石工が石やガラスを焼けません");return stone>0&&stock.applyAsInt(Items.COBBLESTONE)>0||glass>0&&stock.applyAsInt(Items.SAND)>0?Tr.of("石工が石やガラスを焼きます"):"";
     }
     /** Whether the mason can make this here, of what is there. */
     public boolean makes(CoreVillage v,Item i){return agenda(v).built.contains(i)||(i==Items.STONE||i==Items.GLASS)&&!kilns.getOrDefault(v.id,List.of()).isEmpty()&&supplies(v).applyAsInt(raw(i))>0&&supplies(v).applyAsInt(Items.COAL)>0;}
@@ -496,20 +537,20 @@ public final class VillageLife {
     /** @param keep zero to have it made no longer. */
     public Sites.Said order(CoreVillage v,Item i,int keep){
         WorkBoard b=WorkState.get(level).boardOrCreate(v.id);String k=Goods.key(i),name=kinhaven.trade.Wares.label(i);agendas.remove(v.id);WorkState.get(level).setDirty();
-        if(keep<=0)return b.orders.remove(k)==null?new Sites.Said(false,"それは、頼まれていません。"):new Sites.Said(true,name+"を作るのをやめます。");
-        if(Crafts.ways(level,i).isEmpty())return new Sites.Said(false,name+"は、作り方がありません。");if(!b.orders.containsKey(k)&&b.orders.size()>=ORDERS)return new Sites.Said(false,"頼めるのは"+ORDERS+"種類までです。");
-        int n=Math.min(keep,KEEP);b.orders.put(k,n);return new Sites.Said(true,name+"が倉庫にいつも"+n+"個あるように作ります。");
+        if(keep<=0)return b.orders.remove(k)==null?new Sites.Said(false,Tr.of("それは、頼まれていません。")):new Sites.Said(true,Tr.of("%sを作るのをやめます。",name));
+        if(Crafts.ways(level,i).isEmpty())return new Sites.Said(false,Tr.of("%sは、作り方がありません。",name));if(!b.orders.containsKey(k)&&b.orders.size()>=ORDERS)return new Sites.Said(false,Tr.of("頼めるのは%s種類までです。",ORDERS));
+        int n=Math.min(keep,KEEP);b.orders.put(k,n);return new Sites.Said(true,Tr.of("%sが倉庫にいつも%s個あるように作ります。",name,n));
     }
     /** For each kind of resident here one thing it likes, the easiest to make. */
     public Sites.Said favourites(CoreVillage v){
-        WorkBoard b=WorkState.get(level).boardOrCreate(v.id);Map<kinhaven.resident.Race,Integer> who=new java.util.EnumMap<>(kinhaven.resident.Race.class);for(Settler s:b.settlers()){WorkerBody x=bodies.get(s.id);if(x!=null&&x.race()!=null)who.merge(x.race(),1,Integer::sum);}if(who.isEmpty())return new Sites.Said(false,"住民がいません。");
+        WorkBoard b=WorkState.get(level).boardOrCreate(v.id);Map<kinhaven.resident.Race,Integer> who=new java.util.EnumMap<>(kinhaven.resident.Race.class);for(Settler s:b.settlers()){WorkerBody x=bodies.get(s.id);if(x!=null&&x.race()!=null)who.merge(x.race(),1,Integer::sum);}if(who.isEmpty())return new Sites.Said(false,Tr.of("住民がいません。"));
         var spare=spare(v,b);Set<Crafts.At> here=java.util.EnumSet.noneOf(Crafts.At.class);for(var at:Crafts.At.values())if(!places(v,at).isEmpty())here.add(at);var look=new Crafts.Look(level,spare,here);List<String> did=new ArrayList<>();
         who.forEach((r,n)->{
             if(Vigor.likes(r).stream().anyMatch(i->b.orders.containsKey(Goods.key(i))))return;Item best=Vigor.likes(r).stream().filter(i->!Crafts.ways(level,i).isEmpty()).min(Comparator.comparingDouble(look::cost)).orElse(null);
             // Two days for all of them.
             if(best!=null&&order(v,best,Math.max(4,n*2)).done())did.add(kinhaven.trade.Wares.label(best));
         });
-        return did.isEmpty()?new Sites.Said(false,"作れる好物は、もう頼んであります。"):new Sites.Said(true,String.join("、",did)+"を頼みました。");
+        return did.isEmpty()?new Sites.Said(false,Tr.of("作れる好物は、もう頼んであります。")):new Sites.Said(true,Tr.of("%sを頼みました。",Tr.list(did)));
     }
 
     private static int setAside(WorkBoard b,List<BlockPos> stores,int kind){int n=0;for(BlockPos p:stores)for(Item i:MATERIAL.get(kind))n+=b.setAside(p,i);return n;}
@@ -567,8 +608,8 @@ public final class VillageLife {
     }
     /** Why the tool maker does nothing, or what it can do. */
     public String smithy(CoreVillage v){
-        WorkBoard b=WorkState.get(level).board(v.id);if(b==null||b.settlers().stream().noneMatch(s->s.role==Role.SMITH))return "";if(tables.getOrDefault(v.id,List.of()).isEmpty())return "道具職人: 倉庫から"+TABLE_RANGE+"ブロック以内に作業台がないので、働けません";
-        return "道具職人: 作った道具 "+b.crafted+"個"+(fires.contains(v.id)?"":" (作業台の近くにかまどを置くと、銅や鉄の道具も作れる)");
+        WorkBoard b=WorkState.get(level).board(v.id);if(b==null||b.settlers().stream().noneMatch(s->s.role==Role.SMITH))return "";if(tables.getOrDefault(v.id,List.of()).isEmpty())return Tr.of("道具職人: 倉庫から%sブロック以内に作業台がないので、働けません",TABLE_RANGE);
+        return Tr.of("道具職人: 作った道具 %s個%s",b.crafted,fires.contains(v.id)?"":Tr.of(" (作業台の近くにかまどを置くと、銅や鉄の道具も作れる)"));
     }
     /** A furnace of any kind near this table. */
     private boolean fire(BlockPos t){for(BlockPos p:BlockPos.betweenClosed(t.offset(-TABLE_RANGE,-2,-TABLE_RANGE),t.offset(TABLE_RANGE,2,TABLE_RANGE))){LevelChunk c=level.getChunkSource().getChunkNow(p.getX()>>4,p.getZ()>>4);if(c!=null&&c.getBlockState(p).getBlock() instanceof net.minecraft.world.level.block.AbstractFurnaceBlock)return true;}return false;}
@@ -580,7 +621,7 @@ public final class VillageLife {
     /** For tests: what stands in the way of felling this one. */
     public String felling(CoreVillage v,UUID who,BlockPos base){
         WorkBoard b=WorkState.get(level).board(v.id);List<BlockPos> logs=Sites.tree(level,base);WorkerBody w=bodies.get(who);BlockPos at=Sites.stand(level,base);var site=site(b,true);long now=level.getGameTime();
-        return "立つ所 "+at+" 行ける "+(at!=null&&w!=null&&w.canReach(at))+" 許可 "+(at!=null&&allowed(who,at,now))+" 台 "+allowed(who,site.at,now)+" 覚えた木 "+trees.get(site.at)+" 食事 "+meals(v)+" 予約 "+b.isReserved(base)+" 原木 "+(logs==null?0:logs.size());
+        return Tr.of("立つ所 %s 行ける %s 許可 %s 台 %s 覚えた木 %s 食事 %s 予約 %s 原木 %s",at,at!=null&&w!=null&&w.canReach(at),at!=null&&allowed(who,at,now),allowed(who,site.at,now),trees.get(site.at),meals(v),b.isReserved(base),logs==null?0:logs.size());
     }
     /** Searched again every ten seconds only. */
     private final Map<BlockPos,List<BlockPos>> trees=new HashMap<>();private final Map<BlockPos,Long> looked=new HashMap<>();
@@ -619,14 +660,18 @@ public final class VillageLife {
     }
     /** Whoever fell into a gap of the ground finds no way to food nor bed. After three looks, half a minute, it is brought to the warehouse. Only those are looked at who failed to get somewhere lately. */
     private final Map<UUID,Integer> stranded=new HashMap<>();
+    /** Who was sent home out of a cave. */
+    private final java.util.Set<UUID> strays=new java.util.HashSet<>();
+    /** In a dark cave, and not in the mine, where people work. */
+    private boolean astray(CoreVillage v,WorkerBody w){return w!=null&&w.gloomy()&&Sites.get(level).of(v.id).stream().noneMatch(x->x.tunnel()&&Tunnel.within(x,w.position())||Sites.exit(x,w.position())!=null);}
     private void rescue(WorkBoard b,CoreVillage v){
         java.util.Set<UUID> failed=new java.util.HashSet<>();for(Attempt a:places.keySet())failed.add(a.worker);
         for(Settler s:b.settlers()){
-            WorkerBody w=bodies.get(s.id);if(w==null||!failed.contains(s.id)||b.jobOf(s.id)!=null||w.sleeping()||w.listening()||!w.steady()){stranded.remove(s.id);continue;}
+            WorkerBody w=bodies.get(s.id);boolean cave=astray(v,w);if(!cave&&alarm.test(level,v.id))continue;if(!cave&&strays.remove(s.id)&&w!=null&&b.jobOf(s.id)==null)w.halt();if(w==null||!cave&&!failed.contains(s.id)||w.quarry()!=null||b.jobOf(s.id)!=null||w.sleeping()||w.listening()||!w.steady()){stranded.remove(s.id);continue;}
             List<BlockPos> stores=v.stores().values().stream().map(x->x.pos).filter(p->chest(p)!=null).sorted(Comparator.comparingDouble(w::distanceTo)).toList();
             // Without a warehouse there is nothing it could miss.
             if(stores.isEmpty())continue;List<BlockPos> wanted=new ArrayList<>(stores.subList(0,Math.min(2,stores.size())));if(w.home()!=null)wanted.add(w.home());
-            boolean way=false;for(BlockPos p:wanted){if(w.near(p)){way=true;break;}routeQueries++;if(w.canReach(p)){way=true;break;}}
+            boolean way=false;for(BlockPos p:wanted){if(w.near(p)){way=true;break;}routeQueries++;if(w.canReach(p)){way=true;if(cave&&!alarm.test(level,v.id)){strays.add(s.id);w.walkTo(p);}break;}}
             if(way){stranded.remove(s.id);continue;}if(stranded.merge(s.id,1,Integer::sum)<3)continue;
             stranded.remove(s.id);BlockPos to=beside(stores.getFirst());if(to==null)continue;w.put(to);places.keySet().removeIf(a->a.worker.equals(s.id));rescued++;
         }
@@ -755,7 +800,7 @@ public final class VillageLife {
         switch(j.kind){
             case HARVEST->{if(!harvest(b,j,s,w,to)){end(b,j,w,WorkBoard.Outcome.DONE);return;}wear(v.id,w,Role.FARMER,1);j.deadline=now+JOB_TICKS;/* On to the next plant at once: jobs are looked at every five ticks only. */if(!j.targets.isEmpty()&&!w.near(j.targets.getFirst()))w.walkTo(j.targets.getFirst(),brisk(b,j));}
             case FELL->{var logs=Sites.tree(level,j.targets.getFirst());boolean did=fell(b,j,s,w,j.targets.getFirst());if(did)wear(v.id,w,Role.WOOD,logs.size());end(b,j,w,did?WorkBoard.Outcome.DONE:WorkBoard.Outcome.TARGET_LOST);}
-            case TOOL->{boolean did=equip(s,w,chest(j.store));Warehouses.get(level).refreshAt(j.store);end(b,j,w,did?WorkBoard.Outcome.DONE:WorkBoard.Outcome.TARGET_LOST);}
+            case TOOL->{boolean did=equip(s,w,chest(j.store))|gear(s,w,chest(j.store),true);Warehouses.get(level).refreshAt(j.store);end(b,j,w,did?WorkBoard.Outcome.DONE:WorkBoard.Outcome.TARGET_LOST);}
             case MINE->{BlockPos p=j.targets.getFirst();long before=s.mined;if(!mine(b,s,w,p)){end(b,j,w,WorkBoard.Outcome.DONE);return;}wear(v.id,w,Role.MINER,(int)(s.mined-before));b.targetDone(j,p);j.deadline=now+JOB_TICKS;}
             case BUILD->{
                 j.deadline=now+JOB_TICKS;if(!j.goods.isEmpty()){if(!fetch(v,w,j.store,Map.copyOf(j.goods))){end(b,j,w,WorkBoard.Outcome.TARGET_LOST);return;}j.goods.clear();return;}
@@ -849,17 +894,19 @@ public final class VillageLife {
     // ---- display ----
     private String doing(int village,WorkBoard b,Settler s){
         WorkerBody w=bodies.get(s.id);Job j=b.jobOf(s.id);
-        return w==null?"未読込":w.away()?"隊商で出かけている":w.sleeping()?"就寝中":w.quarry()!=null?"魔物と戦っている":alarm.test(level,village)?"避難中":w.listening()?"話し中":j==null?(Goods.carried(w.pack()).isEmpty()?w.child()?"遊んでいる":"手が空いている":"荷物を持って待機中 (倉庫が満杯か、道がない)"):switch(j.kind){case HARVEST->"収穫中 残り"+j.targets.size();case HAUL->"倉庫へ運搬中";case EAT->"食事へ";case COLLECT->"落とし物の回収中";case BAKE->j.goods.isEmpty()?"パンを作っている":"パンの材料を取りに";case FELL->"木を切っている";case STUDY->"集会所で研究中";case MAKE->{Crafts.Way x=Crafts.way(level,j.make);yield x==null?"":kinhaven.trade.Wares.label(x.made())+(j.goods.isEmpty()?"を作っている":"の材料を取りに");}case SHEAR->"羊の毛を刈りに";case TOOL->s.role==Role.SMITH?"作った道具を倉庫へ":"道具を取り替えに";case BUILD->!j.goods.isEmpty()?"建築の材料を取りに":j.targets.size()<2?"土地をならしに":"建てている 残り"+(j.targets.size()-1);case CRAFT->burns(j)?j.goods.isEmpty()?j.make.equals(Goods.key(Items.GLASS))?"ガラスを焼いている":"石を焼いている":"焼く材料を取りに":j.goods.isEmpty()?"道具を作っている":"道具の材料を取りに";case MINE->"採掘中 残り"+j.targets.size();};
+        return w==null?Tr.of("未読込"):w.away()?told(village,s,GuardOrder.What.ESCORT,Tr.of("隊商で出かけている")):w.sleeping()?Tr.of("就寝中"):w.quarry()!=null?Tr.of("魔物と戦っている"):alarm.test(level,village)?Tr.of("避難中"):w.listening()?Tr.of("話し中"):j==null?(Goods.carried(w.pack()).isEmpty()?w.child()?Tr.of("遊んでいる"):told(village,s,GuardOrder.What.WATCH,Tr.of("手が空いている")):Tr.of("荷物を持って待機中 (倉庫が満杯か、道がない)")):switch(j.kind){case HARVEST->Tr.of("収穫中 残り%s",j.targets.size());case HAUL->Tr.of("倉庫へ運搬中");case EAT->Tr.of("食事へ");case COLLECT->Tr.of("落とし物の回収中");case BAKE->j.goods.isEmpty()?Tr.of("パンを作っている"):Tr.of("パンの材料を取りに");case FELL->Tr.of("木を切っている");case STUDY->Tr.of("集会所で研究中");case MAKE->{Crafts.Way x=Crafts.way(level,j.make);yield x==null?"":j.goods.isEmpty()?Tr.of("%sを作っている",kinhaven.trade.Wares.label(x.made())):Tr.of("%sの材料を取りに",kinhaven.trade.Wares.label(x.made()));}case SHEAR->Tr.of("羊の毛を刈りに");case TOOL->s.role==Role.SMITH?Tr.of("作った道具を倉庫へ"):Tr.of("道具を取り替えに");case BUILD->!j.goods.isEmpty()?Tr.of("建築の材料を取りに"):j.targets.size()<2?Tr.of("土地をならしに"):Tr.of("建てている 残り%s",j.targets.size()-1);case CRAFT->burns(j)?j.goods.isEmpty()?j.make.equals(Goods.key(Items.GLASS))?Tr.of("ガラスを焼いている"):Tr.of("石を焼いている"):Tr.of("焼く材料を取りに"):j.goods.isEmpty()?Tr.of("道具を作っている"):Tr.of("道具の材料を取りに");case MINE->Tr.of("採掘中 残り%s",j.targets.size());};
     }
+    /** What this guard was told, when it was that; or else the words for anybody. */
+    private String told(int village,Settler s,GuardOrder.What what,String other){GuardOrder o=kinhaven.trade.Escort.order(level,village,s);return o==null||o.what()!=what?other:o.text();}
     public String doing(UUID id){WorkBoard b=WorkState.get(level).boardOf(id);return b==null?"":doing(b.village,b,b.settler(id));}
     /** Why nobody works at this place now, or how far they are. */
     public String progress(CoreVillage v,Sites.Site s){
         WorkBoard b=WorkState.get(level).board(v.id);int people=b==null?0:b.settlers().size();List<BlockPos> stores=v.stores().values().stream().map(x->x.pos).filter(p->chest(p)!=null).toList();
-        if(s.tunnel()&&s.finished)return "選んだ深さまで掘り終わりました。深さを増やすか、ほかの場所へ移せます。";
-        if(s.hollow&&!s.tunnel())return "地下の空洞に当たったので終わりました。ほかの場所へ移せます。";if(s.finished)return "掘り終わりました。ほかの場所へ移せます。";if(s.paused)return "お休み中です。";if(people==0)return "働く住民がいません。";if(stores.isEmpty())return "倉庫がないので始められません。チェストを登録札で登録してください。";
-        if(meals(v)<people*2)return "食べ物が足りないので、畑が先です ("+meals(v)+"/"+people*2+"食)。";int held=s.wood?held(b,stores,Items.OAK_LOG,Items.BIRCH_LOG,Items.SPRUCE_LOG):held(b,stores,Items.COBBLESTONE,Items.COBBLED_DEEPSLATE);
-        if(s.tunnel()&&guards.closed(v.id,level.getGameTime()))return "坑道に魔物がいるので、仕事を止めています。"+(b.settlers().stream().anyMatch(o->o.role==Role.GUARD)?"衛兵が倒しに行きます。":"だれかの担当を「衛兵」にすると、倒しに行きます。");
-        if(s.tunnel()&&s.hollow){BlockPos p=Tunnel.wall(level,s);return "階段の先"+(p==null?"":" ("+p.toShortString()+")")+"に置かれた物があるので、待っています。どけると、続きを掘ります。";}if(held>=s.goal)return "目標の"+s.goal+"個まで集まったので、待っています。";if(s.wood)return "切った木 "+s.done+"本。近くに育った木がなければ待ちます。";if(s.tunnel())return "坑道 深さ"+s.layer*Tunnel.LAP+"を掘っています。掘った数 "+s.done+"個。";return s.layer<0?"地ならしをしています。":"今 "+(s.layer+1)+"/"+s.deep+"段目。掘った数 "+s.done+"個。";
+        if(s.tunnel()&&s.finished)return Tr.of("選んだ深さまで掘り終わりました。深さを増やすか、ほかの場所へ移せます。");
+        if(s.hollow&&!s.tunnel())return Tr.of("地下の空洞に当たったので終わりました。ほかの場所へ移せます。");if(s.finished)return Tr.of("掘り終わりました。ほかの場所へ移せます。");if(s.paused)return Tr.of("お休み中です。");if(people==0)return Tr.of("働く住民がいません。");if(stores.isEmpty())return Tr.of("倉庫がないので始められません。チェストを登録札で登録してください。");
+        if(meals(v)<people*2)return Tr.of("食べ物が足りないので、畑が先です (%s/%s食)。",meals(v),people*2);int held=s.wood?held(b,stores,Items.OAK_LOG,Items.BIRCH_LOG,Items.SPRUCE_LOG):held(b,stores,Items.COBBLESTONE,Items.COBBLED_DEEPSLATE);
+        if(s.tunnel()&&guards.closed(v.id,level.getGameTime()))return Tr.of("坑道に魔物がいるので、仕事を止めています。%s",b.settlers().stream().anyMatch(o->o.role==Role.GUARD)?Tr.of("衛兵が倒しに行きます。"):Tr.of("だれかの担当を「衛兵」にすると、倒しに行きます。"));
+        if(s.tunnel()&&s.hollow){BlockPos p=Tunnel.wall(level,s);return Tr.of("階段の先%sに置かれた物があるので、待っています。どけると、続きを掘ります。",p==null?"":" ("+p.toShortString()+")");}if(held>=s.goal)return Tr.of("目標の%s個まで集まったので、待っています。",s.goal);if(s.wood)return Tr.of("切った木 %s本。近くに育った木がなければ待ちます。",s.done);if(s.tunnel())return Tr.of("坑道 深さ%sを掘っています。掘った数 %s個。",s.layer*Tunnel.LAP,s.done);return s.layer<0?Tr.of("地ならしをしています。"):Tr.of("今 %s/%s段目。掘った数 %s個。",s.layer+1,s.deep,s.done);
     }
     /** What a resident knows about itself and its village. {@code meals} is what the warehouses hold. */
     public record Facts(String name,String doing,boolean carrying,double fullness,boolean alarm,long harvested,long delivered,long baked,int people,int hungry,int stores,int meals,boolean table,boolean treated){}
@@ -883,15 +930,15 @@ public final class VillageLife {
         WorkBoard b=WorkState.get(level).board(v.id);List<String> out=new ArrayList<>();if(b==null)return out;
         Map<Job.Kind,Integer> n=new java.util.EnumMap<>(Job.Kind.class);for(Job j:b.jobs())n.merge(j.kind,1,Integer::sum);
         double food=b.settlers().stream().mapToDouble(s->s.fullness).average().orElse(0);long asleep=b.settlers().stream().filter(s->bodies.get(s.id)!=null&&bodies.get(s.id).sleeping()).count();
-        out.add("住民 "+b.settlers().size()+"人 (就寝 "+asleep+") 満腹度の平均 "+Math.round(food)+" / 仕事中: 収穫 "+n.getOrDefault(Job.Kind.HARVEST,0)+" 運搬 "+n.getOrDefault(Job.Kind.HAUL,0)+" 食事 "+n.getOrDefault(Job.Kind.EAT,0)+" 回収 "+n.getOrDefault(Job.Kind.COLLECT,0)+" パン作り "+n.getOrDefault(Job.Kind.BAKE,0)+" 建築 "+n.getOrDefault(Job.Kind.BUILD,0)+" 道具作り "+n.getOrDefault(Job.Kind.CRAFT,0)+" / 実った作物 "+(fields.get(v.id)==null?0:fields.get(v.id).size()));
-        long dug=b.returned.values().stream().mapToLong(Long::longValue).sum();if(dug>0)out.add("余って畑の土に返した種 "+dug+"個 (村で持つ種は1種類につき"+SEED_LIMIT+"個まで)");
-        long weak=b.settlers().stream().filter(s->s.fullness<=0).count();if(weak>0)out.add("空腹で弱っている住民 "+weak+"人 (歩くのが遅く、傷が治らない)");
-        if(tables.getOrDefault(v.id,List.of()).isEmpty())out.add("パンを作れない: 倉庫から"+TABLE_RANGE+"ブロック以内に作業台がない");else out.add("作ったパン "+b.baked+"個 (1人"+BREAD_EACH+"個分になるまで作る)");
+        out.add(Tr.of("住民 %s人 (就寝 %s) 満腹度の平均 %s / 仕事中: 収穫 %s 運搬 %s 食事 %s 回収 %s パン作り %s 建築 %s 道具作り %s / 実った作物 %s",b.settlers().size(),asleep,Math.round(food),n.getOrDefault(Job.Kind.HARVEST,0),n.getOrDefault(Job.Kind.HAUL,0),n.getOrDefault(Job.Kind.EAT,0),n.getOrDefault(Job.Kind.COLLECT,0),n.getOrDefault(Job.Kind.BAKE,0),n.getOrDefault(Job.Kind.BUILD,0),n.getOrDefault(Job.Kind.CRAFT,0),fields.get(v.id)==null?0:fields.get(v.id).size()));
+        long dug=b.returned.values().stream().mapToLong(Long::longValue).sum();if(dug>0)out.add(Tr.of("余って畑の土に返した種 %s個 (村で持つ種は1種類につき%s個まで)",dug,SEED_LIMIT));
+        long weak=b.settlers().stream().filter(s->s.fullness<=0).count();if(weak>0)out.add(Tr.of("空腹で弱っている住民 %s人 (歩くのが遅く、傷が治らない)",weak));
+        if(tables.getOrDefault(v.id,List.of()).isEmpty())out.add(Tr.of("パンを作れない: 倉庫から%sブロック以内に作業台がない",TABLE_RANGE));else out.add(Tr.of("作ったパン %s個 (1人%s個分になるまで作る)",b.baked,BREAD_EACH));
         if(!smithy(v).isEmpty())out.add(smithy(v));if(!masonry(v).isEmpty())out.add(masonry(v));
-        for(var s:Sites.get(level).of(v.id))out.add(s.wood?"伐採場 "+s.at.toShortString()+": 切った木 "+s.done+"本、苗を待つ切り株 "+s.bare.size()+" ("+(s.paused?"お休み中":s.goal>=Sites.ENDLESS?"倉庫がいっぱいになるまで切る":"原木が"+s.goal+"個になるまで切る")+")":"採掘場 "+s.at.toShortString()+": "+(s.hollow?"空洞に当たったので終わった。":s.finished?"掘り終わった。":s.layer<0?"地ならし中、":"今 "+(s.layer+1)+"/"+s.deep+"段目、")+"掘った数 "+s.done+" (うち捨てた土や砂利 "+s.waste+"、"+(s.paused?"お休み中":s.goal>=Sites.ENDLESS?"倉庫がいっぱいになるまで掘る":"丸石が"+s.goal+"個になるまで掘る")+")");
+        for(var s:Sites.get(level).of(v.id))out.add(s.wood?Tr.of("伐採場 %s: 切った木 %s本、苗を待つ切り株 %s (%s)",s.at.toShortString(),s.done,s.bare.size(),s.paused?Tr.of("お休み中"):s.goal>=Sites.ENDLESS?Tr.of("倉庫がいっぱいになるまで切る"):Tr.of("原木が%s個になるまで切る",s.goal)):Tr.of("採掘場 %s: %s掘った数 %s (うち捨てた土や砂利 %s、%s)",s.at.toShortString(),s.hollow?Tr.of("空洞に当たったので終わった。"):s.finished?Tr.of("掘り終わった。"):s.layer<0?Tr.of("地ならし中、"):Tr.of("今 %s/%s段目、",s.layer+1,s.deep),s.done,s.waste,s.paused?Tr.of("お休み中"):s.goal>=Sites.ENDLESS?Tr.of("倉庫がいっぱいになるまで掘る"):Tr.of("丸石が%s個になるまで掘る",s.goal)));
         if(people)for(Settler s:b.settlers()){
             String doing=doing(v.id,b,s);
-            out.add("  "+s.name+" 農業="+s.farming+" 満腹度="+Math.round(s.fullness)+" "+doing+" | 収穫"+s.harvested+" 納入"+s.delivered+" 食事"+s.meals+(s.felled+s.mined>0?" 伐採"+s.felled+" 採掘"+s.mined:"")+(s.built>0?" 建築"+s.built:"")+(s.crafted>0?" 道具"+s.crafted:""));
+            out.add(Tr.of("  %s 農業=%s 満腹度=%s %s | 収穫%s 納入%s 食事%s%s%s%s",s.name,s.farming,Math.round(s.fullness),doing,s.harvested,s.delivered,s.meals,s.felled+s.mined>0?Tr.of(" 伐採%s 採掘%s",s.felled,s.mined):"",s.built>0?Tr.of(" 建築%s",s.built):"",s.crafted>0?Tr.of(" 道具%s",s.crafted):""));
         }
         return out;
     }

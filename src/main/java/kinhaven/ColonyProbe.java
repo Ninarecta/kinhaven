@@ -113,6 +113,6 @@ public final class ColonyProbe {
         }
         Path output(){return Path.of(System.getProperty("colony.probe.output"));}String tag(){return mode+"-"+villages+"-"+loadedCount+"-"+repeat;}
         void saveSamples(String phase){try{Files.createDirectories(output());Files.write(output().resolve(tag()+"-"+phase+"-ticks.txt"),samples.stream().map(String::valueOf).toList());Files.write(output().resolve(tag()+"-"+phase+"-engine.txt"),engineTimes.stream().map(String::valueOf).toList());}catch(IOException e){throw new RuntimeException(e);}}
-        void check(boolean value,String message){if(!value)throw helper.assertionException(Component.literal(message));}
+        void check(boolean value,String message){message=kinhaven.Tr.ja(message);if(!value)throw helper.assertionException(Component.literal(message));}
     }
 }

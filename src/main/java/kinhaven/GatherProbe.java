@@ -58,9 +58,9 @@ public final class GatherProbe {
             // Things which only look like trees: a hut of logs with real leaves on it, and a post with leaves put there by a player.
             for(int y=1;y<=3;y++){set(f.offset(17,y,0),Blocks.OAK_LOG);set(f.offset(18,y,0),Blocks.OAK_PLANKS);}for(int x=15;x<=19;x++)for(int z=-1;z<=1;z++)level.setBlock(f.offset(x,4,z),Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE,1),2);
             for(int y=1;y<=4;y++)set(f.offset(11,y,0),Blocks.OAK_LOG);for(int x=10;x<=12;x++)for(int z=-1;z<=1;z++)level.setBlock(f.offset(x,5,z),Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT,true),2);
-            UUID owner=village.owner;check(tag(cutter,new UUID(9,9)).contains("所有者ではない"),"ほかの人は登録できない");
-            set(f.offset(-15,1,2),Blocks.OAK_PLANKS);check(tag(cutter,owner).contains("掘ってはいけない"),"掘る場所に建てた物があると、登録できない");set(f.offset(-15,1,2),Blocks.AIR);
-            String x1=tag(cutter,owner),x2=tag(table,owner);check(x1.contains("登録しました")&&x2.contains("登録しました"),"採掘場と伐採場を登録した: "+x1+" "+x2);check(Sites.toggle(level,chest,owner,false)==null,"チェストは今まで通り、倉庫の札として扱う");
+            UUID owner=village.owner;check(kinhaven.Tr.ja(tag(cutter,new UUID(9,9))).contains("所有者ではない"),"ほかの人は登録できない");
+            set(f.offset(-15,1,2),Blocks.OAK_PLANKS);check(kinhaven.Tr.ja(tag(cutter,owner)).contains("掘ってはいけない"),"掘る場所に建てた物があると、登録できない");set(f.offset(-15,1,2),Blocks.AIR);
+            String x1=tag(cutter,owner),x2=tag(table,owner);check(kinhaven.Tr.ja(x1).contains("登録しました")&&kinhaven.Tr.ja(x2).contains("登録しました"),"採掘場と伐採場を登録した: "+x1+" "+x2);check(Sites.toggle(level,chest,owner,false)==null,"チェストは今まで通り、倉庫の札として扱う");
             for(BlockPos p:trees)say("     木 "+p.subtract(f)+" 根元の下 "+level.getBlockState(p.below())+" "+Sites.why(level,p));pit=Sites.get(level).of(village.id).get(0);wood=Sites.get(level).of(village.id).get(1);
             // Built after the pit was registered.
             set(f.offset(-13,1,3),Blocks.OAK_FENCE);

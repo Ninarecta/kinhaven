@@ -50,7 +50,7 @@ public final class VillageCoreProbe {
     abstract static class Base {
         final GameTestHelper helper;final ServerLevel level;final List<String> log=new ArrayList<>();
         Base(GameTestHelper h){helper=h;level=h.getLevel();}
-        void check(boolean ok,String text){log.add((ok?"OK   ":"FAIL ")+text);System.out.println("[VillageCoreProbe] "+log.getLast());if(!ok)throw helper.assertionException(Component.literal(text));}
+        void check(boolean ok,String text){text=kinhaven.Tr.ja(text);log.add((ok?"OK   ":"FAIL ")+text);System.out.println("[VillageCoreProbe] "+log.getLast());if(!ok)throw helper.assertionException(Component.literal(text));}
         void force(BlockPos p,int radius,boolean on){for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++)level.setChunkForced((p.getX()>>4)+x,(p.getZ()>>4)+z,on);}
         boolean isLoaded(BlockPos p){return level.getChunkSource().getChunkNow(p.getX()>>4,p.getZ()>>4)!=null;}
         /** Independent of the code under test: adds up the real slots. Reading an unopened loot chest would open it. */

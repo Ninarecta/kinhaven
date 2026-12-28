@@ -20,19 +20,21 @@ import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
 
-/** A test village for 10 to 100 residents: a bed for each, and fields and storehouses in the same proportion. Fills the area of one core. */
+/** A test village for 10 to 200 residents: a bed for each, and fields and storehouses in the same proportion. Fills the area of one core. */
 final class SampleTown {
     private SampleTown(){}
-    static final int RADIUS=48,LOT=11,PER_HOUSE=4,PER_FIELD=80;
+    static int radius(int people){return people>100?80:48;}
+    static final int LOT=11,PER_HOUSE=4,PER_FIELD=80;
     record Town(CoreVillage village,List<BlockPos> beds,List<BlockPos> chests,List<BlockPos> plants){}
 
     static Town build(ServerLevel l,BlockPos c,UUID owner,String ownerName,int people){
+        int RADIUS=radius(people),side=RADIUS/LOT;
         for(int x=-RADIUS;x<=RADIUS;x++)for(int z=-RADIUS;z<=RADIUS;z++){
             SampleHouses.set(l,c.offset(x,-1,z),Blocks.DIRT);SampleHouses.set(l,c.offset(x,0,z),Math.floorMod(x,LOT)==0&&Math.floorMod(z,LOT)==0?Blocks.GLOWSTONE:Blocks.GRASS_BLOCK);for(int y=1;y<=9;y++)SampleHouses.set(l,c.offset(x,y,z),Blocks.AIR);
         }
-        SampleHouses.set(l,c.above(),CoreContent.CORE);CoreVillage v=CoreVillages.get(l).create(c.above(),owner,ownerName);
+        SampleHouses.set(l,c.above(),CoreContent.CORE);CoreVillage v=CoreVillages.get(l).create(c.above(),owner,ownerName);CoreVillages.get(l).widen(v,RADIUS,a->false);
         // Lots around the middle ones, which stay an open place, the nearest first.
-        List<BlockPos> lots=new ArrayList<>();for(int i=-4;i<4;i++)for(int k=-4;k<4;k++)if(i<-1||i>0||k<-1||k>0)lots.add(c.offset(i*LOT,0,k*LOT));
+        List<BlockPos> lots=new ArrayList<>();for(int i=-side;i<side;i++)for(int k=-side;k<side;k++)if(i<-1||i>0||k<-1||k>0)lots.add(c.offset(i*LOT,0,k*LOT));
         lots.sort(Comparator.<BlockPos>comparingDouble(p->p.offset(5,0,5).distSqr(c)).thenComparing(BlockPos::asLong));
         int stores=(people+24)/25,houses=(people+PER_HOUSE-1)/PER_HOUSE,fields=(people*24+99)/100;
         List<BlockPos> beds=new ArrayList<>(),chests=new ArrayList<>(),plants=new ArrayList<>();

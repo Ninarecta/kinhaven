@@ -1,5 +1,6 @@
 package kinhaven.work;
 
+import kinhaven.Tr;
 import kinhaven.resident.Race;
 import kinhaven.room.Room;
 import java.util.EnumMap;
@@ -31,8 +32,8 @@ public final class Vigor {
     public static List<Role> gifts(Race r){return GIFTS.get(r);}
     public static List<Item> likes(Race r){return LIKES.get(r);}
     public static boolean gifted(Race r,Role role){return r!=null&&GIFTS.get(r).contains(role);}
-    public static String jobs(Race r){return String.join("、",GIFTS.get(r).stream().map(x->x.label).toList());}
-    public static String foods(Race r){return String.join("、",LIKES.get(r).stream().map(i->new ItemStack(i).getHoverName().getString()).toList());}
+    public static String jobs(Race r){return Tr.list(GIFTS.get(r).stream().map(x->x.label).toList());}
+    public static String foods(Race r){return Tr.list(LIKES.get(r).stream().map(i->Tr.of(new ItemStack(i).getHoverName())).toList());}
 
     /** Who changes places with whom so that more of them do what they are good at; as few as possible, and as many of each task as before. The number of those who change. */
     static int suit(List<Settler> all,java.util.function.Function<Settler,Race> race){
@@ -47,7 +48,7 @@ public final class Vigor {
         public static final Comfort NONE=new Comfort(false,false,false);
         public int stars(){return (wide?1:0)+(light?1:0)+(nice?1:0);}
         /** What is lacking, in the words of a resident, or null. */
-        public String wish(){return !light?"寝室が暗いので、たいまつやランタンがあるとうれしいです。":!nice?"寝室に、じゅうたんや植木鉢を2種類くらい置いてもらえたら、すてきだなって。":!wide?"寝室が、少しせまいんです。":null;}
+        public String wish(){return !light?Tr.of("寝室が暗いので、たいまつやランタンがあるとうれしいです。"):!nice?Tr.of("寝室に、じゅうたんや植木鉢を2種類くらい置いてもらえたら、すてきだなって。"):!wide?Tr.of("寝室が、少しせまいんです。"):null;}
     }
     /** Null while part of it is not loaded. */
     static Comfort comfort(ServerLevel l,Room r){
@@ -57,9 +58,10 @@ public final class Vigor {
         }
         return new Comfort(r.volume()>=ROOM*r.beds.size(),light,nice.size()>=2);
     }
-    private static Object kind(BlockState s){
+    /** Which kind of nice thing this is, or null. */
+    public static Object kind(BlockState s){
         Block b=s.getBlock();if(b instanceof CarpetBlock)return "carpet";if(b instanceof FlowerPotBlock)return "pot";if(b instanceof AbstractCandleBlock)return "candle";if(b instanceof AbstractBannerBlock)return "banner";if(b instanceof AbstractSkullBlock)return "skull";
         if(s.is(BlockTags.LANTERNS))return "lantern";if(b==Blocks.BOOKSHELF||b instanceof ChiseledBookShelfBlock||b instanceof LecternBlock)return "book";if(b instanceof CampfireBlock||b instanceof AbstractFurnaceBlock)return "fire";
-        if(b instanceof BarrelBlock||b instanceof DecoratedPotBlock||b instanceof JukeboxBlock||b instanceof LoomBlock||b instanceof BellBlock||b instanceof CakeBlock||b instanceof GlazedTerracottaBlock)return b;return null;
+        if(b instanceof BarrelBlock||b instanceof DecoratedPotBlock||b instanceof JukeboxBlock||b instanceof LoomBlock||b instanceof BellBlock||b instanceof CakeBlock||b instanceof GlazedTerracottaBlock)return b;if(b==kinhaven.street.StreetContent.LAMP)return "lantern";return kinhaven.street.StreetContent.decor(s)>=0?b:null;
     }
 }

@@ -19,6 +19,10 @@ public interface WorkerBody {
     boolean steady();
     /** One route query. Callers must budget it. */
     boolean canReach(BlockPos target);
+    /** Whether it stands in a dark cave. */
+    default boolean gloomy(){return false;}
+    /** Whether the way of the last {@link #canReach} leads through a dark cave. */
+    default boolean dark(){return false;}
     default void walkTo(BlockPos target){walkTo(target,1);}
     /** So many times as fast as usual. */
     void walkTo(BlockPos target,double times);
@@ -34,6 +38,8 @@ public interface WorkerBody {
     default boolean fit(){return false;}
     default void hunt(net.minecraft.world.entity.LivingEntity foe){}
     default net.minecraft.world.entity.LivingEntity quarry(){return null;}
+    /** Where it waits for the other guards while it has nobody to fight, or null; told again and again. */
+    default void post(BlockPos at){}
     /** The monster it is afraid of. */
     default net.minecraft.world.entity.LivingEntity threat(){return null;}
     /** Gets out of bed. */
@@ -49,6 +55,12 @@ public interface WorkerBody {
     default void tool(net.minecraft.world.item.ItemStack s){}
     /** So many blocks more; a tool breaks in the end. */
     default void wear(int n){}
+    /** What it wears there, of {@link Gear#SLOTS}. */
+    default net.minecraft.world.item.ItemStack worn(net.minecraft.world.entity.EquipmentSlot at){return net.minecraft.world.item.ItemStack.EMPTY;}
+    default void put(net.minecraft.world.entity.EquipmentSlot at,net.minecraft.world.item.ItemStack s){}
+    /** Carried besides the tool, and in its hands only while it shoots. */
+    default net.minecraft.world.item.ItemStack bow(){return net.minecraft.world.item.ItemStack.EMPTY;}
+    default void bow(net.minecraft.world.item.ItemStack s){}
     /** Its bed, or null. */
     default BlockPos home(){return null;}
     /** Talking with a player. */

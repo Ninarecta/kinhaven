@@ -11,7 +11,7 @@
     "main": ["kinhaven.ColonyPrototype"],
     "fabric-client-gametest": ["kinhaven.map.client.MapClientProbe"],
     "fabric-gametest": ["kinhaven.ColonyProbe", "kinhaven.RemoteRaidProbe", "kinhaven.VillageCoreProbe", "kinhaven.VillageLifeProbe",
-      "kinhaven.StartProbe", "kinhaven.RoomProbe", "kinhaven.RaidProbe", "kinhaven.TownProbe", "kinhaven.MapProbe", "kinhaven.TradeProbe", "kinhaven.GatherProbe", "kinhaven.NpcProbe", "kinhaven.CaptiveProbe", "kinhaven.FirstProbe", "kinhaven.BuildProbe"],
+      "kinhaven.StartProbe", "kinhaven.RoomProbe", "kinhaven.RaidProbe", "kinhaven.TownProbe", "kinhaven.MapProbe", "kinhaven.TradeProbe", "kinhaven.GatherProbe", "kinhaven.NpcProbe", "kinhaven.CaptiveProbe", "kinhaven.FirstProbe", "kinhaven.BuildProbe", "kinhaven.SiegeTestProbe", "kinhaven.StreetProbe"],
     "client": ["kinhaven.ColonyClient", "kinhaven.map.client.MapClient", "kinhaven.resident.client.ResidentClient", "kinhaven.talk.client.TalkClient", "kinhaven.realm.client.RealmClient", "kinhaven.trade.client.TradeClient", "kinhaven.desk.client.DeskClient", "kinhaven.survey.client.SurveyClient"]
   },
   "mixins": ["kinhaven.mixins.json"],

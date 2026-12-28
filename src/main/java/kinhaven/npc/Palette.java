@@ -16,7 +16,7 @@ public final class Palette {
     /** Houses with flat roofs, as in dry lands. */
     final boolean flat;
     private Palette(String line){
-        String[] a=line.trim().split("\\s+");id=a[0];label=a[1];wood=a[2];stone=a[3];wall=a[4];roof=a[5];path=a[6];color=a[7];lamp=a[8];crop=a[9];flat=a[10].equals("flat");lands=new int[a.length-11];for(int i=0;i<lands.length;i++)lands[i]=land(a[i+11]);
+        String[] a=line.trim().split("\\s+");id=a[0];label=kinhaven.Tr.of(a[1]);wood=a[2];stone=a[3];wall=a[4];roof=a[5];path=a[6];color=a[7];lamp=a[8];crop=a[9];flat=a[10].equals("flat");lands=new int[a.length-11];for(int i=0;i<lands.length;i++)lands[i]=land(a[i+11]);
     }
     private static int land(String s){
         return switch(s){case "sea"->MapRegion.SEA;case "beach"->MapRegion.BEACH;case "plains"->MapRegion.PLAINS;case "forest"->MapRegion.FOREST;case "taiga"->MapRegion.TAIGA;case "jungle"->MapRegion.JUNGLE;case "savanna"->MapRegion.SAVANNA;case "desert"->MapRegion.DESERT;

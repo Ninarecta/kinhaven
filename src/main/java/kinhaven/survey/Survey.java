@@ -1,5 +1,6 @@
 package kinhaven.survey;
 
+import kinhaven.Tr;
 import kinhaven.build.Blueprints;
 import kinhaven.build.Planner;
 import kinhaven.core.CoreVillage;
@@ -58,33 +59,32 @@ public final class Survey {
         @Override public InteractionResult useOn(UseOnContext c){if(c.getLevel() instanceof ServerLevel l&&c.getPlayer() instanceof ServerPlayer p){if(c.isSecondaryUseActive())forget(p);else click(l,p,c.getClickedPos());}return InteractionResult.SUCCESS;}
         @Override public InteractionResult use(Level l,Player p,InteractionHand hand){if(!p.isSecondaryUseActive())return InteractionResult.PASS;if(p instanceof ServerPlayer s)forget(s);return InteractionResult.SUCCESS;}
     }
-    private static void say(ServerPlayer p,String s){p.sendOverlayMessage(Component.literal(s));}
-    private static void forget(ServerPlayer p){MARKS.remove(p.getUUID());say(p,"角の選択をやめました。");}
+    private static void say(ServerPlayer p,String s){p.sendOverlayMessage(Tr.text(s));}
+    private static void forget(ServerPlayer p){MARKS.remove(p.getUUID());say(p,Tr.of("角の選択をやめました。"));}
     /** The village whose place this is and which this player may change; says why not. */
     private static CoreVillage village(ServerLevel l,ServerPlayer p,BlockPos at){
         CoreVillage v=l.dimension()==Level.OVERWORLD?Sites.village(l,at):null;
-        if(v==null)say(p,"村コアの範囲か、そこから"+Sites.MARGIN+"ブロックまでの場所で使ってください。");else if(!v.may(p.getUUID())&&!p.canUseGameMasterBlocks()){say(p,"この村の所有者ではないため変更できません。");return null;}return v;
+        if(v==null)say(p,Tr.of("村コアの範囲か、そこから%sブロックまでの場所で使ってください。",Sites.MARGIN));else if(!v.may(p.getUUID())&&!p.canUseGameMasterBlocks()){say(p,Tr.of("この村の所有者ではないため変更できません。"));return null;}return v;
     }
     private static void click(ServerLevel l,ServerPlayer p,BlockPos at){
         Marks m=MARKS.computeIfAbsent(p.getUUID(),k->new Marks());long now=l.getGameTime(),since=now-m.at;m.at=now;if(since>=0&&since<=PAUSE)return;
         CoreVillage v=village(l,p,at);if(v==null)return;
-        if(m.a==null||m.b!=null||Sites.village(l,m.a)!=v){m.a=at.immutable();m.b=null;say(p,"1つ目の角を決めました。反対側の角を右クリックしてください (しゃがんで右クリックでやめる)。");return;}
+        if(m.a==null||m.b!=null||Sites.village(l,m.a)!=v){m.a=at.immutable();m.b=null;say(p,Tr.of("1つ目の角を決めました。反対側の角を右クリックしてください (しゃがんで右クリックでやめる)。"));return;}
         int wx=Math.abs(at.getX()-m.a.getX())+1,wz=Math.abs(at.getZ()-m.a.getZ())+1;
-        if(Math.min(wx,wz)<Sites.WOOD_NARROW||Math.max(wx,wz)>Sites.MINE_SIDE){say(p,wx+"×"+wz+" は"+(Math.max(wx,wz)>Sites.MINE_SIDE?"広すぎます。どちらの辺も"+Sites.MINE_SIDE+"ブロックまでです。":"狭すぎます。斜め向かいの角を選んでください。"));return;}
-        m.b=at.immutable();say(p,wx+"×"+wz+" の範囲を選びました。");send(p,offer(l,v,m,first(l,v,m,false),first(l,v,m,true),true,false,""));
+        if(Math.min(wx,wz)<Sites.WOOD_NARROW||Math.max(wx,wz)>Sites.MINE_SIDE){say(p,Tr.of("%s×%s は%s",wx,wz,Math.max(wx,wz)>Sites.MINE_SIDE?Tr.of("広すぎます。どちらの辺も%sブロックまでです。",Sites.MINE_SIDE):Tr.of("狭すぎます。斜め向かいの角を選んでください。")));return;}
+        m.b=at.immutable();say(p,Tr.of("%s×%s の範囲を選びました。",wx,wz));send(p,offer(l,v,m,first(l,v,m,false),first(l,v,m,true),true,false,""));
     }
     /** Settings of the site in use, or the usual ones, as far as they suit the area. */
     private static int[] first(ServerLevel l,CoreVillage v,Marks m,boolean wood){
         var s=Sites.get(l).find(v.id,wood);int[] set=s!=null?s.chosen():new int[]{wood?0:Sites.TUNNEL,wood?0:48,wood?Sites.LOGS:Sites.STONES,0};if(!wood&&set[0]==Sites.TUNNEL)return set;set[0]=0;
         int most=Sites.deepest(Math.abs(m.a.getX()-m.b.getX())+1,Math.abs(m.a.getZ()-m.b.getZ())+1);if(!wood&&set[1]>most)set[1]=Sites.DEPTHS.stream().filter(d->d<=most).max(Integer::compare).orElse(Sites.DEPTHS.getFirst());return set;
     }
-    private static String cut(String s){return s==null?"":s.length()>250?s.substring(0,250):s;}
+    private static String cut(String s){return s==null?"":s;}
     /** What a house there would be, in words. */
     private static String house(ServerLevel l,Blueprints.Found f){return f.why().isEmpty()?Planner.about(Blueprints.sketch(f))+f.note():"";}
-    private static String wide(String s){return s.length()>500?s.substring(0,500):s;}
     private static Offer offer(ServerLevel l,CoreVillage v,Marks m,int[] pit,int[] wood,boolean open,boolean over,String answer){
         Sites.Plan n=Sites.plan(l,v,m.a,m.b,pit);var x=Sites.get(l).find(v.id,false);var y=Sites.get(l).find(v.id,true);var f=Blueprints.read(l,v,m.a,m.b);
-        return new Offer(n.wx(),n.wz(),n.trees(),cut(n.pit()),cut(n.wood()),cut(Planner.small(l,n.wx(),n.wz())),wide(f.why()),wide(house(l,f)),pit,wood,x!=null&&!x.finished,y!=null,open,over,cut(answer));
+        return new Offer(n.wx(),n.wz(),n.trees(),cut(n.pit()),cut(n.wood()),cut(Planner.small(l,n.wx(),n.wz())),f.why(),house(l,f),pit,wood,x!=null&&!x.finished,y!=null,open,over,cut(answer));
     }
     private static void send(ServerPlayer p,Offer o){if(ServerPlayNetworking.canSend(p,Offer.TYPE))ServerPlayNetworking.send(p,o);}
     /** What the player wants. Null when there is nothing to answer. */
@@ -94,7 +94,7 @@ public final class Survey {
         int[] pit=k.wood()?first(l,v,m,false):k.set(),wood=k.wood()?k.set():first(l,v,m,true);
         if(k.what()!=SurveyPayloads.BEGIN&&k.what()!=SurveyPayloads.AREA&&k.what()!=SurveyPayloads.HOUSE)return offer(l,v,m,pit,wood,false,false,"");
         Sites.Said said=k.what()==SurveyPayloads.HOUSE?Blueprints.keep(l,v,m.a,m.b,k.name()):k.what()==SurveyPayloads.AREA?Planner.area(l,v,m.a,m.b):Sites.mark(l,v,m.a,m.b,k.wood(),k.set());if(!said.done())return offer(l,v,m,pit,wood,false,false,said.text());
-        MARKS.remove(p.getUUID());p.sendSystemMessage(Component.literal(said.text()));return new Offer(0,0,0,"","","","","",pit,wood,true,true,false,true,said.text());
+        MARKS.remove(p.getUUID());p.sendSystemMessage(Tr.text(said.text()));return new Offer(0,0,0,"","","","","",pit,wood,true,true,false,true,said.text());
     }
     /** From the first corner to where the player looks; or else the places which there are already. */
     private static void draw(ServerLevel l,ServerPlayer p){

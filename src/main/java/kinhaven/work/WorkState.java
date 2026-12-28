@@ -16,7 +16,7 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 public final class WorkState extends SavedData {
     public static final SavedDataType<WorkState> TYPE=new SavedDataType<>(Identifier.fromNamespaceAndPath("kinhaven","core_work"),WorkState::new,CompoundTag.CODEC.xmap(WorkState::load,WorkState::save),null);
     /** Residents per village: the usual number, and the most that tests may ask for. */
-    public static final int USUAL=20,MOST=100;
+    public static final int USUAL=20,MOST=200;
     private final Map<Integer,WorkBoard> boards=new TreeMap<>();
     private int limit=USUAL;
     /** Residents one village may have in this world. */

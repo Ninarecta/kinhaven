@@ -1,5 +1,6 @@
 package kinhaven.resident;
 
+import kinhaven.Tr;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -26,7 +27,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.entity.monster.Enemy;
@@ -51,7 +51,7 @@ import net.minecraft.world.phys.AABB;
 public final class Resident extends AbstractVillager {
     /** Ticks of the day. */
     public static final int BEDTIME=12000,DAY=24000;
-    static final int PACK=27,REACH=96;
+    static final int PACK=27,REACH=160;
     private static final EntityDataAccessor<Integer> RACE=SynchedEntityData.defineId(Resident.class,EntityDataSerializers.INT),LOOK=SynchedEntityData.defineId(Resident.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> AWAY=SynchedEntityData.defineId(Resident.class,EntityDataSerializers.BOOLEAN);
     /** What a player hears who speaks to a resident. */
@@ -87,7 +87,7 @@ public final class Resident extends AbstractVillager {
         goalSelector.addGoal(9,new LookAtPlayerGoal(this,Player.class,6));
         goalSelector.addGoal(10,new RandomLookAroundGoal(this));
     }
-    @Override protected PathNavigation createNavigation(Level level){var n=new GroundPathNavigation(this,level);n.setCanOpenDoors(true);n.setCanFloat(true);n.setRequiredPathLength(REACH);return n;}
+    @Override protected PathNavigation createNavigation(Level level){var n=new Footing(this,level);n.setCanOpenDoors(true);n.setCanFloat(true);n.setRequiredPathLength(REACH);return n;}
 
     // ---- looks ----
     @Override protected void defineSynchedData(SynchedEntityData.Builder b){super.defineSynchedData(b);b.define(RACE,0);b.define(LOOK,0);b.define(AWAY,false);}
@@ -105,7 +105,7 @@ public final class Resident extends AbstractVillager {
     public boolean away(){return entityData.get(AWAY);}
     public void away(boolean yes){
         entityData.set(AWAY,yes);setNoAi(yes);if(!yes)return;
-        if(isSleeping())stopSleeping();halt();partner=null;threat=null;setLastHurtByMob(null);getNavigation().stop();setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        lower();if(isSleeping())stopSleeping();halt();partner=null;threat=null;setLastHurtByMob(null);getNavigation().stop();setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
     }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key){super.onSyncedDataUpdated(key);if(AWAY.equals(key))blocksBuilding=!away();}
     @Override public boolean isPickable(){return !away()&&super.isPickable();}
@@ -113,7 +113,7 @@ public final class Resident extends AbstractVillager {
     @Override public boolean isAttackable(){return !away()&&super.isAttackable();}
     @Override public boolean isIgnoringBlockTriggers(){return away()||super.isIgnoringBlockTriggers();}
     /** Raiders shoot past it at others, and it has little health left: what mobs fight out among themselves does it no harm. */
-    @Override public boolean isInvulnerableTo(ServerLevel l,DamageSource source){return away()&&!source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)||captive()&&source.getEntity() instanceof Mob||super.isInvulnerableTo(l,source);}
+    @Override public boolean isInvulnerableTo(ServerLevel l,DamageSource source){return source.is(net.minecraft.world.damagesource.DamageTypes.CAMPFIRE)||away()&&!source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)||captive()&&source.getEntity() instanceof Mob||super.isInvulnerableTo(l,source);}
     @Override public boolean canBeSeenAsEnemy(){return !captive()&&!away()&&super.canBeSeenAsEnemy();}
 
     // ---- orders ----
@@ -145,6 +145,17 @@ public final class Resident extends AbstractVillager {
     public interface Guide{BlockPos next(ServerLevel l,net.minecraft.world.phys.Vec3 from,BlockPos to);}
     public static Guide guide=(l,from,to)->to;
     BlockPos next(BlockPos to){return level() instanceof ServerLevel l?guide.next(l,position(),to):to;}
+    /** From a roof onto which it came from a hill beside it there may be no other way down. */
+    public boolean daring;
+    @Override public int getMaxFallDistance(){return daring&&getHealth()>getMaxHealth()/2?5:super.getMaxFallDistance();}
+    /** Whoever drops onto a ledge stays on it, instead of being carried over its edge. */
+    @Override public void travel(net.minecraft.world.phys.Vec3 input){
+        var v=getDeltaMovement();if(!level().isClientSide()&&!onGround()&&v.y<0&&!isInWater()&&!onClimbable()&&(v.x!=0||v.z!=0||input.x!=0||input.z!=0)){
+            var p=new BlockPos.MutableBlockPos();double far=Math.hypot(v.x,v.z);double ax=far<.01?0:v.x/far,az=far<.01?0:v.z/far;int y=blockPosition().getY(),here=Footing.depth(level(),p,blockPosition().getX(),y,blockPosition().getZ(),Footing.DEEP+1);
+            if(far>=.01&&here<=Footing.DEEP&&Footing.depth(level(),p,net.minecraft.util.Mth.floor(getX()+ax),y,net.minecraft.util.Mth.floor(getZ()+az),Math.max(here+2,Footing.DEEP))>=Math.max(here+2,Footing.DEEP)){setDeltaMovement(0,v.y,0);input=net.minecraft.world.phys.Vec3.ZERO;}
+        }
+        super.travel(input);
+    }
     /** One route search, to be budgeted by the caller. */
     public boolean canReach(BlockPos goal,int close){
         BlockPos to=next(goal);int near=to.equals(goal)?close:0;
@@ -152,6 +163,12 @@ public final class Resident extends AbstractVillager {
         getNavigation().stop();Path p=getNavigation().createPath(to,near);if(p==null||!p.canReach())return false;
         found=p;foundTo=to.immutable();foundNear=near;foundFrom=blockPosition();foundAt=level().getGameTime();return true;
     }
+    /** Whether the way found last leads through a cave: over so many places where neither the sky nor a lamp gives any light. */
+    public boolean dark(){
+        Path p=found;if(p==null)return false;int n=0;for(int i=0;i<p.getNodeCount();i++){BlockPos q=p.getNodePos(i);if(gloomy(q)&&++n>=4)return true;}return false;
+    }
+    /** Where neither the sky nor a lamp gives any light, as in a cave. */
+    public boolean gloomy(BlockPos p){return level().getBrightness(net.minecraft.world.level.LightLayer.SKY,p)==0&&level().getBrightness(net.minecraft.world.level.LightLayer.BLOCK,p)==0;}
     Path route(BlockPos to,int near){
         Path p=found;found=null;
         // When a door moves, the game searches again for the last place it was asked about, which has to be this one.
@@ -175,7 +192,7 @@ public final class Resident extends AbstractVillager {
         if(bed!=null&&level() instanceof ServerLevel l&&l.getPoiManager().getType(bed).filter(t->t.is(PoiTypes.HOME)).isPresent())l.getPoiManager().release(bed);
         bed=null;
     }
-    @Override public void die(DamageSource source){super.die(source);if(isDeadOrDying())leaveBed();}
+    @Override public void die(DamageSource source){lower();super.die(source);if(isDeadOrDying())leaveBed();}
     @Override public void remove(RemovalReason reason){if(reason.shouldDestroy())leaveBed();super.remove(reason);}
 
     // ---- every tick ----
@@ -195,24 +212,62 @@ public final class Resident extends AbstractVillager {
     private static final net.minecraft.resources.Identifier COAT=net.minecraft.resources.Identifier.fromNamespaceAndPath("kinhaven","guard");
     /** A coat from before the mod had its name; else a guard would get a second one over it. */
     private void renamed(){var was=kinhaven.Renamed.old("guard");for(var a:java.util.List.of(Attributes.MAX_HEALTH,Attributes.ARMOR)){var x=getAttribute(a);var m=x==null?null:x.getModifier(was);if(m==null)continue;x.removeModifier(was);if(!x.hasModifier(COAT))x.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(COAT,m.amount(),m.operation()));}}
+    // What it holds when it shoots is the bow, and the sword is put aside; else the other way round.
+    private ItemStack bow=ItemStack.EMPTY,aside=ItemStack.EMPTY;private boolean drawn;private long shootAt;
+    /** In blocks: from how far it shoots, and how near somebody has to come for the sword. Raiders shoot from eight blocks: there it is better to be right beside them. */
+    static final double SHOT=15,CLOSE=8;private static final int DRAW=20,PAUSE=10;private static final float SPEED=2.5F;
+    /** What it works or fights with, whatever it has in its hand now. */
+    public ItemStack tool(){return drawn?aside:getMainHandItem();}
+    public ItemStack bow(){return drawn?getMainHandItem():bow;}
+    public void bow(ItemStack s){lower();bow=s;}
+    boolean archer(){return guard&&!bow().isEmpty();}
+    public void lower(){if(!drawn)return;if(isUsingItem())stopUsingItem();drawn=false;bow=getMainHandItem().copy();setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,aside);aside=ItemStack.EMPTY;}
+    /** Whether it had better shoot at this one than walk up to it. */
+    boolean shoots(LivingEntity foe){double d=distanceToSqr(foe),near=drawn?CLOSE:CLOSE+1;return archer()&&d>near*near&&d<=SHOT*SHOT&&getSensing().hasLineOfSight(foe);}
+    /** Told again and again while it shoots at this one. It makes its own arrows. */
+    void draw(ServerLevel l,LivingEntity foe){
+        if(!drawn){aside=getMainHandItem().copy();setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,bow);bow=ItemStack.EMPTY;drawn=true;}
+        long now=l.getGameTime();if(!isUsingItem()){if(now>=shootAt)startUsingItem(InteractionHand.MAIN_HAND);return;}if(getTicksUsingItem()<DRAW)return;stopUsingItem();shootAt=now+PAUSE;
+        ItemStack arrow=new ItemStack(net.minecraft.world.item.Items.ARROW);
+        // It flies past everybody else: golems would take it amiss, and residents and players would be hurt.
+        var a=new net.minecraft.world.entity.projectile.arrow.Arrow(l,this,arrow,getMainHandItem()){
+            @Override protected boolean canHitEntity(net.minecraft.world.entity.Entity e){return (e==foe||e instanceof Enemy&&!(e instanceof net.minecraft.world.entity.monster.Creeper||e instanceof net.minecraft.world.entity.NeutralMob))&&super.canHitEntity(e);}
+        };
+        a.pickup=net.minecraft.world.entity.projectile.arrow.AbstractArrow.Pickup.DISALLOWED;a.setBaseDamage(2*(gifted()?1+kinhaven.work.Vigor.GIFT/100.0:1));
+        double dx=foe.getX()-getX(),dz=foe.getZ()-getZ(),dy=foe.getY(.5)-a.getY();net.minecraft.world.entity.projectile.Projectile.spawnProjectileUsingShoot(a,l,arrow,dx,dy+Math.sqrt(dx*dx+dz*dz)*.08,dz,SPEED,3);
+        playSound(SoundEvents.ARROW_SHOOT,1,1/(getRandom().nextFloat()*.4F+.8F));
+    }
+    private boolean gifted(){return guard&&kinhaven.work.Vigor.gifted(race(),kinhaven.work.Role.GUARD);}
+    /** Of the coat without any armour over it. Each point of armour adds half a point to it, so that even leather is better than nothing, and diamond does not make anybody safe. */
+    public static final double THICK=10;
     /** A guard wears a thick coat, and can take twice as much as it could before. What it was born with stays as it is. */
     public void guard(boolean yes){
-        guard=yes;if(!yes)quarry=null;var life=getAttribute(Attributes.MAX_HEALTH);if(life==null||life.hasModifier(COAT)==yes)return;var coat=getAttribute(Attributes.ARMOR);
-        if(yes){life.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(COAT,1,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_BASE));if(coat!=null)coat.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(COAT,10,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));}
+        guard=yes;if(!yes){quarry=null;post=null;lower();}if(yes)coat();var life=getAttribute(Attributes.MAX_HEALTH);if(life==null||life.hasModifier(COAT)==yes)return;var coat=getAttribute(Attributes.ARMOR);
+        if(yes){life.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(COAT,1,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_BASE));}
         else{life.removeModifier(COAT);if(coat!=null)coat.removeModifier(COAT);if(getHealth()>getMaxHealth())setHealth(getMaxHealth());}
     }
+    private void coat(){
+        var coat=getAttribute(Attributes.ARMOR);if(coat==null)return;double n=THICK;for(var at:kinhaven.work.Gear.SLOTS)n-=kinhaven.work.Gear.armour(getItemBySlot(at),at,false)/2;var was=coat.getModifier(COAT);
+        if(was==null||was.amount()!=n)coat.addOrReplacePermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(COAT,n,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+    }
     public void hunt(LivingEntity foe){quarry=foe;}
+    /** Where guards wait for each other in a raid. */
+    private BlockPos post;
+    public void post(BlockPos at){post=at;}
+    public BlockPos post(){return post;}
     public LivingEntity quarry(){return quarry!=null&&quarry.isAlive()&&!quarry.isRemoved()?quarry:null;}
     public LivingEntity threat(){return threat;}
     /** A guard who can fight. Badly hurt it withdraws, until most of it has healed. */
     public boolean bold(){float h=getHealth()/getMaxHealth();if(h<.4F)tired=true;else if(h>=.75F)tired=false;return guard&&!tired&&!weak()&&!isBaby()&&!captive();}
+    /** A monster which has nothing to do with a raid, like those in a cave. */
+    static boolean stray(LivingEntity e){return !e.entityTags().contains(kinhaven.raid.RaidKeeper.FIGHTER);}
     /** Whoever hurt it lately, unless that was a player or another resident. The game forgets after five seconds. */
-    LivingEntity foe(){LivingEntity e=getLastHurtByMob();if((e==null||!e.isAlive())&&quarry()!=null&&bold()&&distanceToSqr(quarry)<=144&&getSensing().hasLineOfSight(quarry))return quarry;return e==null||captive()||e instanceof Player||e instanceof Resident||!e.isAlive()?null:e;}
+    LivingEntity foe(){LivingEntity e=getLastHurtByMob();if((e==null||!e.isAlive())&&quarry()!=null&&bold()&&distanceToSqr(quarry)<=(archer()?SHOT*SHOT:144)&&getSensing().hasLineOfSight(quarry))return quarry;return e==null||captive()||e instanceof Player||e instanceof Resident||!e.isAlive()?null:e;}
     /** Hits back at whoever hit it. */
     private void strike(ServerLevel l,long now){
         LivingEntity foe=foe();
         if(foe==null||isBaby()||now-struckAt<20||!isWithinMeleeAttackRange(foe)||!getSensing().hasLineOfSight(foe))return;
-        struckAt=now;getLookControl().setLookAt(foe,30,30);swingForAttack(InteractionHand.MAIN_HAND);boolean born=guard&&kinhaven.work.Vigor.gifted(race(),kinhaven.work.Role.GUARD);var arm=getAttribute(Attributes.ATTACK_DAMAGE);
+        lower();struckAt=now;getLookControl().setLookAt(foe,30,30);swingForAttack(InteractionHand.MAIN_HAND);boolean born=gifted();var arm=getAttribute(Attributes.ATTACK_DAMAGE);
         if(born)arm.addOrUpdateTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(COAT,kinhaven.work.Vigor.GIFT/100.0,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));doHurtTarget(l,foe);if(born)arm.removeModifier(COAT);
     }
     /** Opens doors on the way in time and closes them behind the last one. */
@@ -233,19 +288,20 @@ public final class Resident extends AbstractVillager {
     // ---- pack ----
     @Override public SimpleContainer getInventory(){return pack;}
     @Override public SlotAccess getSlot(int slot){int i=slot-300;return i>=0&&i<PACK?pack.getSlot(i):super.getSlot(slot);}
-    @Override protected void dropEquipment(ServerLevel l){super.dropEquipment(l);for(ItemStack s:pack.removeAllItems())spawnAtLocation(l,s);}
+    @Override protected void dropEquipment(ServerLevel l){super.dropEquipment(l);if(!bow().isEmpty()){spawnAtLocation(l,bow());bow=ItemStack.EMPTY;}for(ItemStack s:pack.removeAllItems())spawnAtLocation(l,s);}
 
     // ---- saving ----
     @Override protected void addAdditionalSaveData(ValueOutput out){
-        super.addAdditionalSaveData(out);out.putInt("colony_race",race().ordinal());out.putInt("colony_look",entityData.get(LOOK));out.storeNullable("colony_bed",BlockPos.CODEC,bed);if(away())out.putBoolean("colony_away",true);
+        super.addAdditionalSaveData(out);out.putInt("colony_race",race().ordinal());out.putInt("colony_look",entityData.get(LOOK));out.storeNullable("colony_bed",BlockPos.CODEC,bed);if(away())out.putBoolean("colony_away",true);if(!bow().isEmpty())out.store("colony_bow",ItemStack.CODEC,bow());if(drawn){out.putBoolean("colony_drawn",true);if(!aside.isEmpty())out.store("colony_aside",ItemStack.CODEC,aside);}
     }
     @Override protected void readAdditionalSaveData(ValueInput in){
-        super.readAdditionalSaveData(in);renamed();setPersistenceRequired();setCanPickUpLoot(false);bed=in.read("colony_bed",BlockPos.CODEC).orElse(null);entityData.set(AWAY,in.getBooleanOr("colony_away",false));
+        super.readAdditionalSaveData(in);renamed();var said=Tr.renewed(getCustomName());if(said!=null)setCustomName(said);setPersistenceRequired();setCanPickUpLoot(false);bed=in.read("colony_bed",BlockPos.CODEC).orElse(null);entityData.set(AWAY,in.getBooleanOr("colony_away",false));
+        bow=in.read("colony_bow",ItemStack.CODEC).orElse(ItemStack.EMPTY);aside=ItemStack.EMPTY;drawn=false;if(in.getBooleanOr("colony_drawn",false))setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,in.read("colony_aside",ItemStack.CODEC).orElse(ItemStack.EMPTY));
         int race=in.getIntOr("colony_race",-1);
         if(race>=0){entityData.set(RACE,race);entityData.set(LOOK,in.getIntOr("colony_look",0));return;}
         // Saved by MCA Reborn. Tags, name, health, pack and place have the game's own names and are read already.
         var mca=in.child("MCAData");if(mca.isEmpty())return;
-        String name=getCustomName()==null?"":getCustomName().getString();Race r=Race.HUMAN;for(Race x:Race.values())if(name.startsWith("["+x.label+"]"))r=x;
+        String name=getCustomName()==null?"":Tr.ja(Tr.of(getCustomName()));Race r=Race.HUMAN;for(Race x:Race.values())if(name.startsWith("["+Tr.ja(x.label)+"]"))r=x;
         look(r,mca.get().getIntOr("Gender",1)==2,variantOf(getUUID()));
         bed=in.child("Brain").flatMap(b->b.child("memories")).flatMap(m->m.child("minecraft:home")).flatMap(h->h.child("value"))
             .filter(v->v.getStringOr("dimension","").equals("minecraft:overworld")).flatMap(v->v.read("pos",BlockPos.CODEC)).orElse(null);
@@ -259,10 +315,8 @@ public final class Resident extends AbstractVillager {
     }
     @Override protected void ageBoundaryReached(){super.ageBoundaryReached();if(!isBaby()&&!level().isClientSide())grown.accept(this);}
     @Override protected void updateTrades(ServerLevel level){}
-    @Override protected void rewardTradeXp(MerchantOffer offer){traded.accept(this,offer);}
-    /** Told when somebody has traded with a resident; and what it has to offer. Not saved. */
-    public static BiConsumer<Resident,MerchantOffer> traded=(r,o)->{};
-    public void sell(net.minecraft.world.item.trading.MerchantOffers o){offers=o;}
+    /** Trade has its own screen: {@link kinhaven.npc.Stall}. */
+    @Override protected void rewardTradeXp(MerchantOffer offer){}
     @Override public AgeableMob getBreedOffspring(ServerLevel level,AgeableMob other){return null;}
     @Override public boolean removeWhenFarAway(double distance){return false;}
     @Override protected SoundEvent getHurtSound(DamageSource source){return SoundEvents.PLAYER_HURT;}

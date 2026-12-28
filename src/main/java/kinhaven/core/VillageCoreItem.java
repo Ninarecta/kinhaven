@@ -1,5 +1,6 @@
 package kinhaven.core;
 
+import kinhaven.Tr;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,7 +16,7 @@ public final class VillageCoreItem extends BlockItem {
         if(!super.canPlace(context,state))return false;
         if(!(context.getLevel() instanceof ServerLevel level))return true;
         String problem=CoreContent.placementProblem(level,context.getClickedPos());if(problem==null)return true;
-        if(context.getPlayer() instanceof ServerPlayer p){p.sendSystemMessage(Component.literal(problem));p.containerMenu.sendAllDataToRemote();}
+        if(context.getPlayer() instanceof ServerPlayer p){p.sendSystemMessage(Tr.text(problem));p.containerMenu.sendAllDataToRemote();}
         return false;
     }
 }

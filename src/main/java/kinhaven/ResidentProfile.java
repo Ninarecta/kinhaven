@@ -10,6 +10,7 @@ import net.minecraft.world.item.Items;
 
 /** Small persisted individual record; race definitions are shared. */
 public final class ResidentProfile {
+    static final String[] NAMES={"アオ","ハル","リン","ソラ","ユキ","ナギ","レン","ミナ","カイ","ルナ"};
     public final UUID id;
     public final int village;
     public final String name;
@@ -22,8 +23,7 @@ public final class ResidentProfile {
     public ResidentProfile(UUID id,int village,int ordinal){this(id,village,ordinal,Race.of(ordinal));}
     public ResidentProfile(UUID id,int village,int ordinal,Race race){
         this.id=id;this.village=village;this.race=race;
-        String[] names={"アオ","ハル","リン","ソラ","ユキ","ナギ","レン","ミナ","カイ","ルナ"};
-        name=names[Math.floorMod(ordinal,names.length)]+"・"+(ordinal+1);
+        name=NAMES[Math.floorMod(ordinal,NAMES.length)]+"・"+(ordinal+1);
         for(int i=0;i<stats.length;i++)stats[i]=5+Math.floorMod((int)(id.getLeastSignificantBits()>>>i),16);
     }
     private ResidentProfile(CompoundTag n){
@@ -47,7 +47,8 @@ public final class ResidentProfile {
         previousWheat=wheat;stats[3]=Math.min(100,5+(int)(agricultureXp/20));
     }
     public double morale(){return (food+rest+safety)/3;}
-    public String summary(){return race.label+" "+name+" STR="+stats[0]+" DEX="+stats[1]+" INT="+stats[2]+" 農業="+stats[3]+" XP="+agricultureXp+String.format(java.util.Locale.ROOT," 食事=%.1f 睡眠=%.1f 士気=%.1f",food,rest,morale());}
+    private static String one(double n){return String.format(java.util.Locale.ROOT,"%.1f",n);}
+    public String summary(){return Tr.of("%s %s STR=%s DEX=%s INT=%s 農業=%s XP=%s 食事=%s 睡眠=%s 士気=%s",race.label,name,stats[0],stats[1],stats[2],stats[3],agricultureXp,one(food),one(rest),one(morale()));}
     public CompoundTag save(){
         CompoundTag n=new CompoundTag();n.putString("id",id.toString());n.putInt("village",village);n.putString("name",name);n.putInt("race",race.ordinal());n.putIntArray("stats",stats);
         n.putDouble("food",food);n.putDouble("rest",rest);n.putDouble("safety",safety);n.putLong("xp",agricultureXp);n.putLong("seconds",activeSeconds);n.putInt("wheat",previousWheat);return n;

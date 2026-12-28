@@ -1,0 +1,1 @@
+{"variants":{"facing=north":{"model":"kinhaven:block/street_lamp"},"facing=east":{"model":"kinhaven:block/street_lamp","y":90},"facing=south":{"model":"kinhaven:block/street_lamp","y":180},"facing=west":{"model":"kinhaven:block/street_lamp","y":270}}}

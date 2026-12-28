@@ -1,4 +1,4 @@
-"""専用サーバーに2つのクライアントでつなぐ試験。途中でサーバーを再起動する。
+"""専用サーバーに2つのクライアントでつなぐ試験。途中でサーバーを再起動する。1人は日本語、もう1人は英語。サーバーの窓には英語で出る。
 
 使い方: python tools/run-dedicated.py <番号> [--jar]   (番号は毎回新しくする)
 --jar を付けると、サーバーは開発用の起動方法を使わず、配布用のjarと Fabric API を mods フォルダーに入れて動かす。
@@ -37,12 +37,12 @@ launch = [f"-Dfabric.dli.config={root}/.gradle/loom-cache/launch.cfg", "-Dfabric
 if jar:
     libs = [x.strip().strip('"').replace("\\\\", "\\") for x in pathlib.Path(args[0]).read_text("utf8").split("-classpath" if "-classpath" in pathlib.Path(args[0]).read_text("utf8") else "-cp")[1].strip().splitlines()[0].split(";")]
     api = [x for x in libs if "\\fabric-api\\" in x]
-    leave = ("\\colony-mod", "net.fabricmc.fabric-api", "dev-launch-injector", "fabric-log4j-util", "minecraft-merged", "lwjgl")
+    leave = (str(root), "net.fabricmc.fabric-api", "dev-launch-injector", "fabric-log4j-util", "minecraft-merged", "lwjgl")
     libs = [x for x in libs if not any(y in x for y in leave)]
     libs += glob.glob(os.path.expanduser("~/.gradle/caches/fabric-loom/26.4.1/minecraft-extracted_server.jar"))
     (home / "mods").mkdir()
     shutil.copy(api[0], home / "mods")
-    shutil.copy(root / "build/release/kinhaven-0.1.0-alpha.1.jar", home / "mods")
+    shutil.copy(max((root / "build/release").glob("kinhaven-*.jar"), key=os.path.getmtime), home / "mods")
     launch = ["-cp", ";".join(libs), "net.fabricmc.loader.impl.launch.knot.KnotServer"]
 out = root / "results" / f"dedicated-server-{n}.log"
 out.write_text("")
@@ -95,14 +95,14 @@ clients = {}
 server = None
 bad = 0
 try:
-    for part in ("first", "second"):
+    for part, lang in (("first", "ja_jp"), ("second", "en_us")):
         log = open(root / "results" / f"dedicated-{part}-{n}.log", "wb")
-        clients[part] = subprocess.Popen([gradle, "runMapClientTest", f"-PmapPart={part}", f"-PmapRepeat={part}-{n}", f"-PmapSigns={n}", "--console=plain"], cwd=root, stdout=log, stderr=subprocess.STDOUT)
+        clients[part] = subprocess.Popen([gradle, "runMapClientTest", f"-PmapPart={part}", f"-PmapRepeat={part}-{n}", f"-PmapSigns={n}", f"-PmapLang={lang}", "--console=plain"], cwd=root, stdout=log, stderr=subprocess.STDOUT)
     server = Server()
     sign("open-1")
     turn("in-1-first", "in-1-second")
     server.say("time set 1000", "op ColonyTester", "execute as ColonyTester at @s run colony core sample")
-    server.wait("住民10人が順に来ます", 20)
+    server.wait("10 residents will come", 20)
     time.sleep(3)
     server.say("tp ColonyGuest ColonyTester")
     sign("village")
@@ -112,13 +112,13 @@ try:
         # 結果は村の人にだけ知らされるので、状況をたずねる
         time.sleep(3)
         server.say("execute as ColonyTester at @s run colony core raid status")
-        if "前の襲撃" in server.text():
+        if "Last raid" in server.text():
             break
-    server.wait("前の襲撃", 3)
+    server.wait("Last raid", 3)
     time.sleep(2)
     server.say("execute as ColonyTester at @s run colony core people")
-    server.wait("満腹度の平均", 10)
-    alive = server.text().split("満腹度の平均")[0].rsplit("住民 ", 1)[1].split("人")[0]
+    server.wait("average fullness", 10)
+    alive = server.text().split("average fullness")[0].rsplit("Residents ", 1)[1].split(" ")[0]
     sign("stop")
     turn("out-first", "out-second")
     server.stop()

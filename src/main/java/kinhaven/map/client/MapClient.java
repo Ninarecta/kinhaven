@@ -1,5 +1,6 @@
 package kinhaven.map.client;
 
+import kinhaven.Tr;
 import com.mojang.blaze3d.platform.InputConstants;
 import kinhaven.map.MapPayloads;
 import net.fabricmc.api.ClientModInitializer;
@@ -17,7 +18,7 @@ import net.minecraft.world.level.Level;
 /** The client side of the map. */
 public final class MapClient implements ClientModInitializer {
     /** Name of a remote village, as far as the map has been told. */
-    public static String village(int id){for(var m:DATA.marks())if(m.kind()==MapPayloads.REMOTE&&m.id()==id&&!m.owner().isEmpty())return m.owner();return "遠隔村 "+id;}
+    public static String village(int id){for(var m:DATA.marks())if(m.kind()==MapPayloads.REMOTE&&m.id()==id&&!m.owner().isEmpty())return m.owner();return Tr.of("遠隔村 %s",id);}
     public static final KeyMapping KEY=new KeyMapping("key.kinhaven.map",InputConstants.Type.KEYBOARD,InputConstants.KEY_M,KeyMapping.Category.register(Identifier.fromNamespaceAndPath("kinhaven","village")));
     static final MapData DATA=new MapData();
     @Override public void onInitializeClient(){
@@ -44,13 +45,13 @@ public final class MapClient implements ClientModInitializer {
     private static void news(Minecraft client,MapPayloads.News n){
         if(client.gui.screen() instanceof MapScreen)return;shown++;
         String title,text;
-        if(n.village()>=0){title=village(n.village())+(n.began()>0?" が襲撃されています":n.defended()>0?" は襲撃を退けました":" は略奪されました");text="X "+n.x()+"  Z "+n.z()+(n.began()>0?"":"  死者 "+n.dead()+"人");}
-        else{title="遠隔村の襲撃";text="開始 "+n.began()+" / 撃退 "+n.defended()+" / 略奪 "+n.sacked();}
-        SystemToast.addOrUpdate(client.gui.toastManager(),NEWS,Component.literal(title),Component.literal(text+"  ("+KEY.getTranslatedKeyMessage().getString()+" で地図)"));
+        if(n.village()>=0){title=village(n.village())+(n.began()>0?Tr.of(" が襲撃されています"):n.defended()>0?Tr.of(" は襲撃を退けました"):Tr.of(" は略奪されました"));text="X "+n.x()+"  Z "+n.z()+(n.began()>0?"":Tr.of("  死者 %s人",n.dead()));}
+        else{title=Tr.of("遠隔村の襲撃");text=Tr.of("開始 %s / 撃退 %s / 略奪 %s",n.began(),n.defended(),n.sacked());}
+        SystemToast.addOrUpdate(client.gui.toastManager(),NEWS,Tr.text(title),Tr.text(Tr.of("%s  (%s で地図)",text,KEY.getTranslatedKeyMessage().getString())));
     }
     private static void open(Minecraft client){
         if(client.level==null||client.player==null)return;
-        if(client.level.dimension()!=Level.OVERWORLD){client.player.sendOverlayMessage(Component.literal("地図はオーバーワールドでだけ使えます。"));return;}
+        if(client.level.dimension()!=Level.OVERWORLD){client.player.sendOverlayMessage(Tr.text(Tr.of("地図はオーバーワールドでだけ使えます。")));return;}
         DATA.clear();client.gui.setScreen(new MapScreen());
     }
     static void ask(MapPayloads.Land l){if(ClientPlayNetworking.canSend(MapPayloads.Land.TYPE))ClientPlayNetworking.send(l);}

@@ -33,18 +33,28 @@ public final class CoreVillages extends SavedData {
     public CoreVillage activeOverlapping(VillageArea area){for(CoreVillage v:villages.values())if(v.active&&v.area().overlaps(area))return v;return null;}
     public CoreVillage ownerOfStore(BlockPos pos){return storeIndex.get(pos.asLong());}
 
+    /** The village which this one goes by: its home, or itself. */
+    public int root(int id){CoreVillage v=villages.get(id);return v!=null&&v.home!=0&&villages.containsKey(v.home)?v.home:id;}
     /** Creates a village, or restores the same owner's dissolved village when its core returns to the same block. */
     public CoreVillage create(BlockPos core,UUID owner,String ownerName){
         CoreVillage blocking=activeOverlapping(VillageArea.around(core.getX(),core.getZ(),VillageArea.CORE_RADIUS));
         if(blocking!=null)throw new IllegalStateException("Overlaps core village "+blocking.id);
         CoreVillage old=null;for(CoreVillage v:villages.values())if(!v.active&&v.core.equals(core))old=v;
         if(old!=null&&old.owner.equals(owner)){
-            old.active=true;old.stores.keySet().removeIf(storeIndex::containsKey);
+            old.active=true;old.radius=VillageArea.CORE_RADIUS;old.widenAt=0;old.stores.keySet().removeIf(storeIndex::containsKey);
             for(long p:old.stores.keySet())storeIndex.put(p,old);
             setDirty();return old;
         }
         if(old!=null)villages.remove(old.id);
         CoreVillage v=new CoreVillage(nextId++,core,owner,ownerName);villages.put(v.id,v);setDirty();return v;
+    }
+    /** Lets it reach so far, or as far as nothing else is in the way. Whether it became larger. */
+    public boolean widen(CoreVillage v,int want,java.util.function.Predicate<VillageArea> taken){
+        for(int r=Math.min(want,VillageArea.WIDEST);r>v.radius;r--){
+            VillageArea a=VillageArea.around(v.core.getX(),v.core.getZ(),r);if(villages.values().stream().anyMatch(o->o!=v&&o.active&&o.area().overlaps(a))||taken.test(a))continue;
+            v.radius=r;setDirty();return true;
+        }
+        return false;
     }
     public void dissolve(CoreVillage v){
         if(!v.active)return;v.active=false;for(long p:v.stores.keySet())storeIndex.remove(p);setDirty();

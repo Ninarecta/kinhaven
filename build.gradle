@@ -2,7 +2,7 @@ plugins {
     id 'net.fabricmc.fabric-loom' version '1.19.7'
     id 'maven-publish'
 }
-version = '0.1.0-alpha.1'
+version = '0.1.0-alpha.2'
 group = 'kinhaven'
 base { archivesName = 'kinhaven' }
 repositories { mavenCentral(); maven { url = 'https://maven.fabricmc.net/' } }
@@ -193,6 +193,7 @@ loom {
             property 'colony.hills.ticks', project.findProperty('hillsTicks')?.toString() ?: '40000'
             property 'colony.hills.seed', project.findProperty('hillsSeed')?.toString() ?: '20261225'
             property 'colony.map.town', project.hasProperty('mapTown').toString()
+            property 'colony.map.people', project.findProperty('mapPeople')?.toString() ?: '100'
             property 'colony.probe.output', rootProject.file('results').absolutePath
             vmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
         }
@@ -259,4 +260,4 @@ tasks.named('runMapAgainTest') { mustRunAfter 'runMapEventsTest' }
 
 // 地図の試験のクライアントは日本語で起動する
 tasks.named('runMapLeaveTest') { doFirst { def f = file("run/tests/map-leave-${project.findProperty('mapRepeat') ?: '1'}/options.txt"); if (!f.exists()) { f.parentFile.mkdirs(); f.text = 'lang:ja_jp\npauseOnLostFocus:false\nonboardAccessibility:false\n' } } }
-tasks.named('runMapClientTest') { doFirst { def f = file("run/tests/map-client-${project.findProperty('mapRepeat') ?: '1'}/options.txt"); if (!f.exists()) { f.parentFile.mkdirs(); f.text = 'lang:ja_jp\npauseOnLostFocus:false\nsyncChunkWrites:false\n' } } }
+tasks.named('runMapClientTest') { doFirst { def f = file("run/tests/map-client-${project.findProperty('mapRepeat') ?: '1'}/options.txt"); def lang = project.findProperty('mapLang') ?: 'ja_jp'; if (!f.exists()) { f.parentFile.mkdirs(); f.text = "lang:${lang}\npauseOnLostFocus:false\nsyncChunkWrites:false\n" } } }

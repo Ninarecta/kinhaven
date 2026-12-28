@@ -91,6 +91,6 @@ public final class RemoteRaidProbe {
         static double mean(List<Long> x){return x.stream().mapToLong(Long::longValue).average().orElse(0)/1e6;}
         static double p95(List<Long> x){long[] a=x.stream().mapToLong(Long::longValue).sorted().toArray();return a[(int)Math.ceil(a.length*.95)-1]/1e6;}
         static double max(List<Long> x){return x.stream().mapToLong(Long::longValue).max().orElse(0)/1e6;}
-        void check(boolean ok,String text){if(!ok)throw helper.assertionException(Component.literal(text));}
+        void check(boolean ok,String text){text=kinhaven.Tr.ja(text);if(!ok)throw helper.assertionException(Component.literal(text));}
     }
 }

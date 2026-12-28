@@ -1,5 +1,6 @@
 package kinhaven.trade;
 
+import kinhaven.Tr;
 import kinhaven.EconomyState;
 import kinhaven.build.Design;
 import kinhaven.build.Halls;
@@ -60,11 +61,18 @@ public final class Rides {
     }
     /** For tests in worlds without water. */
     public static void wet(EconomyState.Village v,boolean yes){WATER.put(BlockPos.asLong(v.x,0,v.z),yes);}
+    /** The stations for this, in the order in which they were built. */
+    private static List<Works.Port> ports(ServerLevel l,CoreVillage v,Ride r){return Works.get(l).of(v.id).ports.entrySet().stream().filter(e->Ride.key(e.getKey())==r).map(Map.Entry::getValue).toList();}
     /** What keeps this caravan from going with it, or null. {@code to} is null for any village. */
     public static String no(ServerLevel l,TradeState s,CoreVillage v,EconomyState.Village to,Ride r,Trip mine){
-        if(r==Ride.WALK)return null;if(!Halls.knows(l,v.id,r.study))return "先に「"+r.study.label+"」を研究してください。";Works.Port p=Works.get(l).of(v.id).ports.get(r.name());if(p==null)return r.place+"がありません。設計図で建ててください。";
-        if(Halls.port(l,p)==null)return r.place+"が壊れているか、読み込まれていません。";for(Trip t:s.trips)if(t!=mine&&t.village==v.id&&t.ride==r&&t.stage!=Trip.Stage.REST)return r.label+"は、ほかの隊商が使っています。";
-        return r==Ride.SHIP&&to!=null&&!harbour(l,to)?"相手の村は水辺にないので、帆船では行けません。":null;
+        if(r==Ride.WALK)return null;if(!Halls.knows(l,v.id,r.study))return Tr.of("先に「%s」を研究してください。",r.study.label);var all=ports(l,v,r);if(all.isEmpty())return Tr.of("%sがありません。設計図で建ててください。",r.place);int n=(int)all.stream().filter(p->Halls.port(l,p)!=null).count();
+        if(n==0)return Tr.of("%sが壊れているか、読み込まれていません。",r.place);for(Trip t:s.trips)if(t!=mine&&t.village==v.id&&t.ride==r&&t.stage!=Trip.Stage.REST&&--n<=0)return Tr.of("%sは、ほかの隊商が使っています。",r.label);
+        return r==Ride.SHIP&&to!=null&&!harbour(l,to)?Tr.of("相手の村は水辺にないので、帆船では行けません。"):null;
+    }
+
+    /** The same for the way to another village of the owner. */
+    public static String over(ServerLevel l,TradeState s,CoreVillage v,CoreVillage to,Ride r,Trip mine){
+        String no=no(l,s,v,null,r,mine);if(no!=null||r!=Ride.SHIP)return no;return ports(l,to,r).stream().allMatch(p->l.getChunkSource().getChunkNow(p.corner().getX()>>4,p.corner().getZ()>>4)!=null&&Halls.port(l,p)==null)?Tr.of("自分の村 #%s に桟橋がないので、帆船では行けません。",to.id):null;
     }
 
     // ---- what is seen ----
@@ -76,15 +84,24 @@ public final class Rides {
         if(!STRAY.isEmpty()){for(Entity e:STRAY)if(!OURS.contains(e))e.discard();STRAY.clear();}
         for(Vessel x:ALL.values())if(x.left>0){if(x.body==null||x.body.isRemoved()){gone(x);x.left=0;}else{x.left--;if(x.left%2==0)move(l,x);if(x.left==0&&!x.home)gone(x);}}
         if(l.getGameTime()%10!=0)return;TradeState s=TradeState.get(l);Set<String> seen=new HashSet<>();
-        for(CoreVillage v:CoreVillages.get(l).all())if(v.active)for(var e:Works.get(l).of(v.id).ports.entrySet()){
-            if(e.getKey().equals(kinhaven.build.Halls.WATCH))continue;Ride r=Ride.valueOf(e.getKey());String key=v.id+" "+r;seen.add(key);boolean home=s.trips.stream().noneMatch(t->t.village==v.id&&t.ride==r&&t.travelling());Vessel x=ALL.get(key);boolean fresh=x==null||!x.port.equals(e.getValue());
+        for(CoreVillage v:CoreVillages.get(l).all())if(v.active){Set<String> away=away(l,s,v);for(var e:Works.get(l).of(v.id).ports.entrySet()){
+            Ride r=Ride.key(e.getKey());if(r==null)continue;String key=v.id+" "+e.getKey();seen.add(key);boolean home=!away.contains(key);Vessel x=ALL.get(key);boolean fresh=x==null||!x.port.equals(e.getValue());
             if(fresh){if(x!=null)gone(x);ALL.put(key,x=new Vessel());x.port=e.getValue();x.ride=r;x.home=home;}
             BlockPos o=x.port.corner();Design d=Halls.port(l,x.port);if(d==null||l.getChunkSource().getChunkNow(o.getX()>>4,o.getZ()>>4)==null){gone(x);x.left=0;x.home=home;continue;}
             if(x.body!=null&&x.body.isRemoved()){gone(x);x.left=0;}
             if(home!=x.home){x.home=home;if(x.body==null)make(l,x,d);x.left=MOVE-x.left;if(home)move(l,x);if(x.ride==Ride.SHIP)l.playSound(null,o,net.minecraft.sounds.SoundEvents.BELL_BLOCK,net.minecraft.sounds.SoundSource.NEUTRAL,1,.7F);}
             else if(home&&x.body==null)make(l,x,d);
-        }
+        }}
         ALL.entrySet().removeIf(e->{if(seen.contains(e.getKey()))return false;gone(e.getValue());return true;});
+    }
+    /** Which of its vessels are out now. One which has left stays away as long as there is a journey for it; else the last ones go first. */
+    private static Set<String> away(ServerLevel l,TradeState s,CoreVillage v){
+        Set<String> out=new HashSet<>();for(Ride r:Ride.values()){
+            int n=(int)s.trips.stream().filter(t->t.village==v.id&&t.ride==r&&t.travelling()).count();if(n==0)continue;List<String> keys=new ArrayList<>();for(var e:Works.get(l).of(v.id).ports.entrySet())if(Ride.key(e.getKey())==r)keys.add(e.getKey());
+            // Those which are gone already first, then those which stand; a broken station has nothing to send.
+            keys.sort(java.util.Comparator.<String>comparingInt(k->{Vessel x=ALL.get(v.id+" "+k);return x!=null&&!x.home?0:Halls.port(l,Works.get(l).of(v.id).ports.get(k))!=null?1:2;}).thenComparing(java.util.Comparator.reverseOrder()));
+            for(String k:keys.subList(0,Math.min(n,keys.size())))out.add(v.id+" "+k);
+        }return out;
     }
     /** Slow at the station, and faster on the way. */
     private static void move(ServerLevel l,Vessel x){
@@ -99,10 +116,10 @@ public final class Rides {
     }
     private static void make(ServerLevel l,Vessel x,Design d){
         BlockPos o=x.port.corner();List<Design.Piece> all=d.vessel();double cx=0,cz=0;Set<BlockPos> at=new HashSet<>();for(var q:all){at.add(q.at());cx+=q.at().getX()+.5;cz+=q.at().getZ()+.5;}cx/=all.size();cz/=all.size();double cy=x.ride==Ride.CART?2:x.ride==Ride.SHIP?3:12;
-        x.at=new Vec3(o.getX()+cx,o.getY()+cy,o.getZ()+cz);x.to=x.ride==Ride.AIRSHIP?Direction.EAST:x.ride==Ride.CART?Direction.SOUTH:d.sea();CompoundTag root=null;ListTag riders=new ListTag();
+        x.at=new Vec3(o.getX()+cx,o.getY()+cy,o.getZ()+cz);x.to=x.ride==Ride.AIRSHIP?d.front().getCounterClockWise():x.ride==Ride.CART?d.front():d.sea();CompoundTag root=null;ListTag riders=new ListTag();
         for(var q:all){boolean hidden=true;for(Direction s:Direction.values())hidden&=at.contains(q.at().relative(s));if(hidden)continue;CompoundTag n=block(q.state(),q.at().getX()-cx,q.at().getY()-cy,q.at().getZ()-cz);if(root==null)root=n;else riders.add(n);}
         root.put("Passengers",riders);Entity e=net.minecraft.world.entity.EntityType.loadEntityRecursive(root,l,new net.minecraft.world.entity.EntitySpawnRequest(EntitySpawnReason.MOB_SUMMONED,true),(EntityProcessor)k->{k.setPos(x.at);return k;});if(e==null)return;x.body=e;e.getSelfAndPassengers().forEach(OURS::add);
         if(!l.tryAddFreshEntityWithPassengers(e)){e.getSelfAndPassengers().toList().forEach(OURS::remove);x.body=null;return;}
-        if(x.ride==Ride.CART){Horse h=EntityTypes.HORSE.create(l,EntitySpawnReason.MOB_SUMMONED);if(h!=null){h.addTag(TAG);h.setNoAi(true);h.setNoGravity(true);h.setPermanentlyInvulnerable(true);h.setSilent(true);h.noPhysics=true;h.setPos(x.at.x,o.getY()+1,x.at.z+3.4);h.setYRot(0);h.setYHeadRot(0);h.yBodyRot=0;x.horse=h;OURS.add(h);l.addFreshEntity(h);}}
+        if(x.ride==Ride.CART){Horse h=EntityTypes.HORSE.create(l,EntitySpawnReason.MOB_SUMMONED);if(h!=null){h.addTag(TAG);h.setNoAi(true);h.setNoGravity(true);h.setPermanentlyInvulnerable(true);h.setSilent(true);h.noPhysics=true;h.setPos(x.at.x+x.to.getStepX()*3.4,o.getY()+1,x.at.z+x.to.getStepZ()*3.4);float way=x.to.toYRot();h.setYRot(way);h.setYHeadRot(way);h.yBodyRot=way;x.horse=h;OURS.add(h);l.addFreshEntity(h);}}
     }
 }

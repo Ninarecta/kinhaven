@@ -38,6 +38,8 @@ public final class WorkBoard {
     }
     /** What is to be made whenever there are fewer than so many of it, in the order in which it was asked for. */
     public final Map<String,Integer> orders=new LinkedHashMap<>();
+    /** What stays in the warehouses: bought when there is less than the first number (0 for never), and brought away when there is more than the second (-1 for never); to the village with the third number, or 0 to be sold. */
+    public final Map<String,int[]> limits=new LinkedHashMap<>();
     /** "HARVEST.DONE" and so on: every job ends in exactly one outcome. */
     public final Map<String,Long> outcomes=new TreeMap<>();
     WorkBoard(int village){this.village=village;}
@@ -83,13 +85,14 @@ public final class WorkBoard {
         CompoundTag n=new CompoundTag();n.putInt("village",village);n.putLong("next",nextJob);n.putLong("lost",lostSettlers);n.putInt("named",named);
         ListTag a=new ListTag();for(Settler s:settlers.values())a.add(s.save());n.put("settlers",a);ListTag b=new ListTag();for(Job j:jobs.values())b.add(j.save());n.put("jobs",b);
         n.put("produced",tag(produced));n.put("planted",tag(planted));n.put("returned",tag(returned));n.put("eaten",tag(eaten));n.put("used",tag(used));n.put("outcomes",tag(outcomes));n.putLong("baked",baked);n.putLong("crafted",crafted);n.putLong("made",made);
-        ListTag o=new ListTag();orders.forEach((k,c)->{CompoundTag t=new CompoundTag();t.putString("item",k);t.putInt("keep",c);o.add(t);});if(!o.isEmpty())n.put("orders",o);return n;
+        ListTag o=new ListTag();orders.forEach((k,c)->{CompoundTag t=new CompoundTag();t.putString("item",k);t.putInt("keep",c);o.add(t);});if(!o.isEmpty())n.put("orders",o);if(!limits.isEmpty()){CompoundTag t=new CompoundTag();limits.forEach(t::putIntArray);n.put("limits",t);}return n;
     }
     static WorkBoard load(CompoundTag n){
         WorkBoard w=new WorkBoard(n.getInt("village").orElseThrow());w.nextJob=n.getLongOr("next",1);w.lostSettlers=n.getLongOr("lost",0);
         w.named=n.getIntOr("named",0);ListTag a=n.getListOrEmpty("settlers");for(int i=0;i<a.size();i++)w.add(Settler.load(a.getCompound(i).orElseThrow()));
         ListTag b=n.getListOrEmpty("jobs");for(int i=0;i<b.size();i++)w.index(Job.load(b.getCompound(i).orElseThrow()));
         read(n,"produced",w.produced);read(n,"planted",w.planted);read(n,"returned",w.returned);read(n,"eaten",w.eaten);read(n,"used",w.used);read(n,"outcomes",w.outcomes);w.baked=n.getLongOr("baked",0);w.crafted=n.getLongOr("crafted",0);w.made=n.getLongOr("made",0);
+        CompoundTag q=n.getCompoundOrEmpty("limits");for(String k:q.keySet())q.getIntArray(k).filter(x->x.length==3&&net.minecraft.resources.Identifier.tryParse(k) instanceof net.minecraft.resources.Identifier i&&net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(i)).ifPresent(x->w.limits.put(k,x));
         ListTag o=n.getListOrEmpty("orders");for(int i=0;i<o.size();i++){CompoundTag t=o.getCompound(i).orElseThrow();t.getString("item").filter(k->net.minecraft.resources.Identifier.tryParse(k) instanceof net.minecraft.resources.Identifier x&&net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(x)).ifPresent(k->w.orders.put(k,Math.max(1,t.getIntOr("keep",1))));}w.assertConsistent();return w;
     }
     private static CompoundTag tag(Map<String,Long> m){CompoundTag t=new CompoundTag();m.forEach(t::putLong);return t;}

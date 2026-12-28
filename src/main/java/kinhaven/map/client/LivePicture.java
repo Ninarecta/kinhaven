@@ -9,11 +9,12 @@ import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
-/** A square picture which the map paints itself and may paint again. */
+/** A picture which the map paints itself and may paint again. */
 final class LivePicture {
     private final Identifier id;private final NativeImage pixels;private final TextureResources texture;
-    LivePicture(Identifier id,int size){
-        this.id=id;pixels=new NativeImage(size,size,true);texture=TextureResources.from2dImage(id::toString,pixels,RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
+    LivePicture(Identifier id,int size){this(id,size,size);}
+    LivePicture(Identifier id,int width,int height){
+        this.id=id;pixels=new NativeImage(width,height,true);texture=TextureResources.from2dImage(id::toString,pixels,RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
         Minecraft.getInstance().getTextureManager().registerProvider(id,new ExternalTextureProvider(texture));
     }
     /** Points as red, green, blue and alpha bytes. */

@@ -42,7 +42,7 @@ public final class TerrainRecorder {
 
     /** The land of one world. Made when it is entered, saved and dropped when it is left. */
     static final class Land {
-        final Path dir;private final Path world;private TerrainTiles tiles;private boolean news;private java.util.concurrent.ScheduledFuture<?> refresh,save;
+        final Path dir;private final Path world;private TerrainTiles tiles;private boolean news;/** Goes up whenever something new was seen. */ volatile int version;private java.util.concurrent.ScheduledFuture<?> refresh,save;
         /** What the open map wants to hear about, and what is ready for it. */
         final Set<Long> wanted=ConcurrentHashMap.newKeySet();final Queue<Picture> ready=new ConcurrentLinkedQueue<>();
         /** world: the folder of a world of this computer, or null. */
@@ -51,9 +51,11 @@ public final class TerrainRecorder {
             run(()->tiles=new TerrainTiles(dir,palette,()->world==null||Files.exists(world.resolve("level.dat")),LOG::warn));
             refresh=WORKER.scheduleWithFixedDelay(guard(this::refresh),1,1,TimeUnit.SECONDS);save=WORKER.scheduleWithFixedDelay(guard(()->tiles.save()),30,30,TimeUnit.SECONDS);
         }
-        private void refresh(){if(!news)return;news=false;tiles.refresh(p->{if(wanted.contains(p.key()))ready.add(p);});}
+        private void refresh(){if(!news)return;news=false;version++;tiles.refresh(p->{if(wanted.contains(p.key()))ready.add(p);});}
         void put(int x,int z,byte[] color,short[] height){run(()->news|=tiles.put(x,z,color,height));}
         void want(long key){wanted.add(key);run(()->{if(wanted.contains(key))ready.add(tiles.picture(key));});}
+        /** Colours and heights of a rectangle, for {@code then}, which runs on the thread of the map too. */
+        void copy(int x,int z,int w,int d,java.util.function.BiConsumer<byte[],short[]> then){run(()->{byte[] c=new byte[w*d];short[] h=new short[w*d];try{tiles.copy(x,z,w,d,c,h);}finally{then.accept(c,h);}});}
         void forget(){wanted.clear();ready.clear();}
         void close(){refresh.cancel(false);save.cancel(false);forget();run(()->{tiles.refresh(p->{});tiles.save();});}
     }

@@ -45,7 +45,8 @@ public final class TownProbe {
         record Tick(int at,double all,double work,double rooms,double raid){double rest(){return all-work-rooms-raid;}}
         final int people=Integer.getInteger("colony.town.people",10);final String repeat=System.getProperty("colony.town.repeat","1");
         final Map<String,List<Tick>> phases=new LinkedHashMap<>();SampleTown.Town town;String phase;double work,roomMs,raidMs;int skip;long began;
-        Town(GameTestHelper h){super(h);floor=FLOOR;radius=SampleTown.RADIUS;count=200;}
+        Town(GameTestHelper h){super(h);floor=FLOOR;radius=SampleTown.radius(people);count=200;}
+        @Override void force(){int n=radius/16+1;for(int x=-n;x<=n;x++)for(int z=-n;z<=n;z++)level.setChunkForced((floor.getX()>>4)+x,(floor.getZ()>>4)+z,true);}
         @Override void write(){try{Path out=Path.of(System.getProperty("colony.probe.output"));Files.createDirectories(out);Files.write(out.resolve("town-"+name()+"-"+people+"-"+repeat+".txt"),log);
             List<String> rows=new ArrayList<>(List.of("phase,tick,tick_ms,work_ms,rooms_ms,raid_ms"));phases.forEach((p,l)->l.forEach(t->rows.add(String.format(Locale.ROOT,"%s,%d,%.3f,%.3f,%.3f,%.3f",p,t.at,t.all,t.work,t.rooms,t.raid))));Files.write(out.resolve("town-"+name()+"-"+people+"-"+repeat+".csv"),rows);}catch(Exception e){throw new RuntimeException(e);}}
         @Override void watchBlocked(){}
@@ -237,7 +238,7 @@ public final class TownProbe {
         @Override String name(){return "orders";}
         String run(String command){
             List<String> heard=new ArrayList<>();var out=new net.minecraft.commands.CommandSource(){
-                @Override public void sendSystemMessage(net.minecraft.network.chat.Component c){heard.add(c.getString());}
+                @Override public void sendSystemMessage(net.minecraft.network.chat.Component c){heard.add(kinhaven.Tr.ja(kinhaven.Tr.of(c)));}
                 @Override public boolean acceptsSuccess(){return true;}
                 @Override public boolean acceptsFailure(){return true;}
                 @Override public boolean shouldInformAdmins(){return false;}
@@ -248,14 +249,14 @@ public final class TownProbe {
         void start(){
             rules();force();WorkState state=WorkState.get(level);player=helper.makeMockServerPlayerInLevel();player.getAbilities().invulnerable=true;
             for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++)level.setBlock(FLOOR.offset(x,0,z),Blocks.STONE.defaultBlockState(),3);player.setPos(FLOOR.getX()+.5,FLOOR.getY()+1,FLOOR.getZ()+.5);
-            check(state.limit()==20&&run("colony core limit").contains("20人"),"【上限】既定は20人");
-            run("colony core limit 101");check(state.limit()==20,"【上限】101人は受け付けない");run("colony core limit 19");check(state.limit()==20,"【上限】19人は受け付けない");
-            check(run("colony core town 30").contains("先に"),"【試験村】上限を超える人数は断る");check(CoreVillages.get(level).all().isEmpty(),"【試験村】断った時は何も作らない");
-            check(run("colony core limit 30").contains("試験用"),"【上限】30人に上げられる");
+            check(state.limit()==20&&kinhaven.Tr.ja(run("colony core limit")).contains("20人"),"【上限】既定は20人");
+            run("colony core limit 201");check(state.limit()==20,"【上限】201人は受け付けない");run("colony core limit 19");check(state.limit()==20,"【上限】19人は受け付けない");
+            check(kinhaven.Tr.ja(run("colony core town 30")).contains("先に"),"【試験村】上限を超える人数は断る");check(CoreVillages.get(level).all().isEmpty(),"【試験村】断った時は何も作らない");
+            check(kinhaven.Tr.ja(run("colony core limit 30")).contains("30人"),"【上限】30人に上げられる");
             check(WorkState.load(state.save()).limit()==30,"【上限】保存して読み直しても30人");var old=state.save();old.remove("limit");check(WorkState.load(old).limit()==20,"【上限】値のない古いデータは20人になる");
-            check(run("colony core town 30").contains("30人用"),"【試験村】30人用の村を作った");village=CoreVillages.get(level).all().iterator().next();helper.onEachTick(this::tick);
+            check(kinhaven.Tr.ja(run("colony core town 30")).contains("30人用"),"【試験村】30人用の村を作った");village=CoreVillages.get(level).all().iterator().next();helper.onEachTick(this::tick);
             step("【試験村】30人が来た",1500,()->WorkState.get(level).board(village.id).settlers().size()==30,()->check(Settlers.invite(level,village,5)==0,"【上限】31人目からは増えない"));
-            step("",5,()->true,()->{check(run("colony core limit 20").contains("20人"),"【上限】20人に戻せる");check(WorkState.get(level).board(village.id).settlers().size()==30,"【上限】戻しても、今いる住民は減らない");});
+            step("",5,()->true,()->{check(kinhaven.Tr.ja(run("colony core limit 20")).contains("20人"),"【上限】20人に戻せる");check(WorkState.get(level).board(village.id).settlers().size()==30,"【上限】戻しても、今いる住民は減らない");});
         }
     }
 }

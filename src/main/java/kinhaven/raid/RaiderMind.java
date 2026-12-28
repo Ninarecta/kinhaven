@@ -1,5 +1,6 @@
 package kinhaven.raid;
 
+import kinhaven.Tr;
 import kinhaven.core.CoreVillage;
 import kinhaven.core.Warehouses;
 import kinhaven.room.Part;
@@ -40,11 +41,11 @@ final class RaiderMind {
     /** Items one raider carries off at most. */
     static final int LOAD=16;
     /** Blocks per room, and seconds of work per block. */
-    static final int PER_ROOM=2,WORK=4;
+    static final int PER_ROOM=2,WORK=4,/** Ticks until a place is tried again which could not be reached. */ AGAIN=400;
     static final float HARDEST=3;
     /** A place where two wall blocks above each other stand between the open and a room. */
     private record Breach(int room,BlockPos stand,BlockPos feet){}
-    private static final class Plan {final Set<BlockPos> refused=new HashSet<>();Breach breach;long lookAgain;int seenBroken=-1;}
+    private static final class Plan {/** Places without a way to them, for a while: raiders share what each of them finds out. */ final Set<BlockPos> refused=new HashSet<>();long since;Breach breach;long lookAgain;int seenBroken=-1;}
     private final RaidKeeper keeper;private final Map<Integer,Plan> plans=new HashMap<>();
     RaiderMind(RaidKeeper keeper){this.keeper=keeper;}
     void forget(Raid r){plans.remove(r.village);}
@@ -58,7 +59,9 @@ final class RaiderMind {
         Mob enemy=nearest(r,!f.raider,m);
         if(enemy!=null){if(m.hasLineOfSight(enemy)||!f.raider){m.setTarget(enemy);return;}walk(m,f,enemy.blockPosition());return;}
         if(!f.raider)return;
-        Plan p=plans.computeIfAbsent(r.village,k->new Plan());if(p.seenBroken!=r.broken){p.seenBroken=r.broken;p.refused.clear();}
+        // In the air nobody finds a way, and that would count for all of them.
+        if(!m.onGround()&&!m.isInWater())return;
+        Plan p=plans.computeIfAbsent(r.village,k->new Plan());if(p.seenBroken!=r.broken||now-p.since>AGAIN){p.seenBroken=r.broken;p.since=now;p.refused.clear();}
         if(griefing()){
             if(m instanceof Pillager thief&&loot(v,r,f,thief,p))return;
             if(r.broken<blocks(r)&&breakIn(v,r,f,m,p,now))return;
@@ -116,9 +119,9 @@ final class RaiderMind {
     /** The block itself is left lying there, so that nothing is lost and the owner can put it back. */
     private void tearDown(CoreVillage v,Raid r,Breach b,BlockPos p){
         BlockState s=keeper.level.getBlockState(p);ItemStack block=new ItemStack(s.getBlock().asItem());
-        if(!keeper.level.destroyBlock(p,false))return;r.broken++;r.damage.add(new Raid.Damage(p.immutable(),s.getBlock().getName().getString(),b.room));keeper.state().setDirty();
+        if(!keeper.level.destroyBlock(p,false))return;r.broken++;r.damage.add(new Raid.Damage(p.immutable(),Tr.of(s.getBlock().getName()),b.room));keeper.state().setDirty();
         if(!block.isEmpty()){var e=new net.minecraft.world.entity.item.ItemEntity(keeper.level,b.stand.getX()+.5,b.stand.getY()+.3,b.stand.getZ()+.5,block);e.setDefaultPickUpDelay();e.setUnlimitedLifetime();keeper.level.addFreshEntity(e);}
-        keeper.tell(v,"【襲撃】部屋 #"+b.room+" の壁が壊されました: ("+p.toShortString()+") "+s.getBlock().getName().getString());
+        keeper.tell(v,Tr.of("【襲撃】部屋 #%s の壁が壊されました: (%s) %s",b.room,p.toShortString(),Tr.of(s.getBlock().getName())));
     }
     /** Rooms with food first, then those with people in them, then the nearest. At most three route queries. */
     private Breach find(CoreVillage v,Raid r,Mob m,Plan p){

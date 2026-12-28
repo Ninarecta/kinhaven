@@ -56,7 +56,7 @@ final class SampleVillage {
     static void ground(ServerLevel l,BlockPos c){for(int x=-21;x<=-9;x++)for(int z=-6;z<=6;z++)if(l.getBlockState(c.offset(x,0,z)).is(Blocks.GLOWSTONE))set(l,c.offset(x,0,z),Blocks.GRASS_BLOCK);}
     /** A pit in the west and six saplings around a table in the east, for a sample village without them. Answers what happened. */
     static String sites(ServerLevel l,BlockPos c,UUID owner){
-        BlockPos cutter=c.offset(-8,1,0),table=c.offset(14,1,0);if(!l.getBlockState(cutter).isAir()||!l.getBlockState(table).isAir())return "見本の村の、決まった場所が空いていません。";ground(l,c);
+        BlockPos cutter=c.offset(-8,1,0),table=c.offset(14,1,0);if(!l.getBlockState(cutter).isAir()||!l.getBlockState(table).isAir())return Tr.of("見本の村の、決まった場所が空いていません。");ground(l,c);
         l.setBlock(cutter,Blocks.STONECUTTER.defaultBlockState().setValue(net.minecraft.world.level.block.StonecutterBlock.FACING,Direction.WEST),3);set(l,table,Blocks.FLETCHING_TABLE);
         for(int x:new int[]{9,14,19})for(int z:new int[]{-5,5}){BlockPos p=c.offset(x,1,z);if(!l.getBlockState(p).isAir())continue;set(l,p,x==9?Blocks.BIRCH_SAPLING:Blocks.OAK_SAPLING);for(int i=0;i<40&&l.getBlockState(p).getBlock() instanceof net.minecraft.world.level.block.SaplingBlock s;i++)s.advanceTree(l,p,l.getBlockState(p),l.getRandom());}
         return kinhaven.work.Sites.toggle(l,cutter,owner,true)+" "+kinhaven.work.Sites.toggle(l,table,owner,true);

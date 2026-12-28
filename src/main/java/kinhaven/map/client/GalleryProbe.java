@@ -36,8 +36,8 @@ final class GalleryProbe {
             if(r==null)continue;double a=Math.toRadians(r[3]+90+(n%2==0?25:-35));look(r[0]+Math.cos(a)*5,r[1]+1.2,r[2]+Math.sin(a)*5,r[0],r[1]+1.2,r[2]);c.waitTicks(12);p.shot("resident-"+k++);
         }
         look(at[0]+12,at[1]+10,at[2]+16,at[0],at[1]+2,at[2]);c.waitTicks(60);
-        c.getInput().pressKey(kinhaven.desk.client.DeskClient.KEY);c.waitTicks(20);p.shot("screen-village");for(String s:List.of("住民","仕事場","建築","研究","交易")){c.clickScreenButton(s);c.waitTicks(15);p.shot("screen-"+List.of("住民","仕事場","建築","研究","交易").indexOf(s));}
-        c.clickScreenButton("村");c.waitTicks(10);c.clickScreenButton("作る物を決める");c.waitTicks(20);p.shot("screen-make");c.setScreen(()->null);c.waitTicks(5);p.save();Runtime.getRuntime().halt(0);
+        c.getInput().pressKey(kinhaven.desk.client.DeskClient.KEY);c.waitTicks(20);p.shot("screen-village");for(String s:List.of("住民","生産","建築","研究","交易")){p.push(s);c.waitTicks(15);p.shot("screen-"+List.of("住民","生産","建築","研究","交易").indexOf(s));}
+        p.push("生産");c.waitTicks(10);p.push("作る物");c.waitTicks(20);p.shot("screen-make");c.setScreen(()->null);c.waitTicks(5);p.save();Runtime.getRuntime().halt(0);
     }
     /** Remote villages of a new world. */
     void towns(){

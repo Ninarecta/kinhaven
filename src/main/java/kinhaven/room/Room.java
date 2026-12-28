@@ -40,6 +40,9 @@ public final class Room {
     Room(int id,int village,BlockPos source){this.id=id;this.village=village;this.source=source.immutable();bounds();}
     public boolean ok(){return status==Status.OK;}
     public Kind kind(){return !beds.isEmpty()?Kind.BEDROOM:!chests.isEmpty()?Kind.STORAGE:Kind.EMPTY;}
+    /** The corners of the box around it, walls and all. */
+    public BlockPos low(){return new BlockPos(minX,minY,minZ);}
+    public BlockPos high(){return new BlockPos(maxX,maxY,maxZ);}
     public int volume(){return cells.size();}
     boolean touches(BlockPos p){
         if(sky!=null&&p.getX()==sky.getX()&&p.getZ()==sky.getZ()&&p.getY()>sky.getY()||p.equals(at))return true;

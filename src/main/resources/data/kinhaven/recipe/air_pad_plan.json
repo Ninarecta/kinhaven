@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","key":{"S":"minecraft:string","L":"minecraft:ladder","B":"minecraft:stone_bricks","C":"minecraft:compass"},"pattern":["SLS","BCB"],"result":{"id":"kinhaven:air_pad_plan"}}

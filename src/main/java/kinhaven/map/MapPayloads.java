@@ -1,5 +1,6 @@
 package kinhaven.map;
 
+import kinhaven.Tr;
 import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,8 +30,8 @@ public final class MapPayloads {
     public record Route(int to,int x,int z,boolean set){public static final Route NONE=new Route(-1,0,0,false);}
     /** One village on the map. Values which the player may not know are -1. {@code gone} takes the village off the map. */
     public record Mark(int kind,int id,int x,int y,int z,int culture,int tier,int population,boolean raided,boolean mine,boolean gone,String owner,Route route){
-        private Mark(FriendlyByteBuf b){this(b.readByte(),b.readVarInt(),b.readInt(),b.readInt(),b.readInt(),b.readByte(),b.readByte(),b.readInt(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readUtf(64),b.readBoolean()?new Route(b.readVarInt(),b.readInt(),b.readInt(),b.readBoolean()):Route.NONE);}
-        private void write(FriendlyByteBuf b){b.writeByte(kind);b.writeVarInt(id);b.writeInt(x);b.writeInt(y);b.writeInt(z);b.writeByte(culture);b.writeByte(tier);b.writeInt(population);b.writeBoolean(raided);b.writeBoolean(mine);b.writeBoolean(gone);b.writeUtf(owner,64);b.writeBoolean(route.to>=0);if(route.to>=0){b.writeVarInt(route.to);b.writeInt(route.x);b.writeInt(route.z);b.writeBoolean(route.set);}}
+        private Mark(FriendlyByteBuf b){this(b.readByte(),b.readVarInt(),b.readInt(),b.readInt(),b.readInt(),b.readByte(),b.readByte(),b.readInt(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readUtf(Tr.MOST),b.readBoolean()?new Route(b.readVarInt(),b.readInt(),b.readInt(),b.readBoolean()):Route.NONE);}
+        private void write(FriendlyByteBuf b){b.writeByte(kind);b.writeVarInt(id);b.writeInt(x);b.writeInt(y);b.writeInt(z);b.writeByte(culture);b.writeByte(tier);b.writeInt(population);b.writeBoolean(raided);b.writeBoolean(mine);b.writeBoolean(gone);b.writeUtf(owner,Tr.MOST);b.writeBoolean(route.to>=0);if(route.to>=0){b.writeVarInt(route.to);b.writeInt(route.x);b.writeInt(route.z);b.writeBoolean(route.set);}}
     }
     public record Marks(List<Mark> list) implements CustomPacketPayload {
         public static final Type<Marks> TYPE=MapPayloads.type("map_marks");
@@ -98,8 +99,8 @@ public final class MapPayloads {
     /** What became of an order. */
     public record Answer(boolean done,String text) implements CustomPacketPayload {
         public static final Type<Answer> TYPE=MapPayloads.type("map_answer");
-        public static final StreamCodec<FriendlyByteBuf,Answer> CODEC=StreamCodec.ofMember(Answer::write,b->new Answer(b.readBoolean(),b.readUtf(256)));
-        private void write(FriendlyByteBuf b){b.writeBoolean(done);b.writeUtf(text,256);}
+        public static final StreamCodec<FriendlyByteBuf,Answer> CODEC=StreamCodec.ofMember(Answer::write,b->new Answer(b.readBoolean(),b.readUtf(Tr.MOST)));
+        private void write(FriendlyByteBuf b){b.writeBoolean(done);b.writeUtf(text,Tr.MOST);}
         @Override public Type<Answer> type(){return TYPE;}
     }
     /** Client to server: the tiles of rough land in view, or that they are no longer wanted. {@code fresh} when the client has none left. */
@@ -126,11 +127,11 @@ public final class MapPayloads {
     public record Detail(int kind,int id,boolean allowed,List<Long> stock,int tradeTo,int attack,int attackFull,int defense,int defenseFull,int kinds,long total,List<Stack> items,long raid,boolean fought,boolean orders) implements CustomPacketPayload {
         public static final Type<Detail> TYPE=MapPayloads.type("map_detail");
         public static final StreamCodec<FriendlyByteBuf,Detail> CODEC=StreamCodec.ofMember(Detail::write,Detail::new);
-        private Detail(FriendlyByteBuf b){this(b.readByte(),b.readVarInt(),b.readBoolean(),MapPayloads.read(b,5,FriendlyByteBuf::readVarLong),b.readInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarLong(),MapPayloads.read(b,MapRules.MAX_STACKS,x->new Stack(x.readUtf(256),x.readVarLong())),b.readVarLong(),b.readBoolean(),b.readBoolean());}
+        private Detail(FriendlyByteBuf b){this(b.readByte(),b.readVarInt(),b.readBoolean(),MapPayloads.read(b,5,FriendlyByteBuf::readVarLong),b.readInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarLong(),MapPayloads.read(b,MapRules.MAX_STACKS,x->new Stack(x.readUtf(Tr.MOST),x.readVarLong())),b.readVarLong(),b.readBoolean(),b.readBoolean());}
         private void write(FriendlyByteBuf b){
             b.writeByte(kind);b.writeVarInt(id);b.writeBoolean(allowed);b.writeVarInt(stock.size());stock.forEach(b::writeVarLong);b.writeInt(tradeTo);
             b.writeVarInt(attack);b.writeVarInt(attackFull);b.writeVarInt(defense);b.writeVarInt(defenseFull);b.writeVarInt(kinds);b.writeVarLong(total);
-            b.writeVarInt(items.size());for(Stack s:items){b.writeUtf(s.item,256);b.writeVarLong(s.count);}b.writeVarLong(raid);b.writeBoolean(fought);b.writeBoolean(orders);
+            b.writeVarInt(items.size());for(Stack s:items){b.writeUtf(s.item,Tr.MOST);b.writeVarLong(s.count);}b.writeVarLong(raid);b.writeBoolean(fought);b.writeBoolean(orders);
         }
         @Override public Type<Detail> type(){return TYPE;}
     }

@@ -25,9 +25,13 @@ final class ResidentGoals {
             if(!r.getNavigation().isDone()){r.getNavigation().setSpeedModifier(speed);return;}
             long now=r.level().getGameTime();if(now<again||!r.onGround()&&!r.isInWater()||r.blockPosition().distManhattan(to)<=near)return;
             BlockPos stop=r.next(to);boolean on=!stop.equals(to);Path p=r.route(stop,on?0:near);reaches=p!=null&&p.canReach();again=now+(reaches?on?0:10:Math.min(160,20L<<Math.min(3,failures++)));if(reaches)failures=0;
-            if(p!=null){end=p.getTarget();r.getNavigation().moveTo(p,speed);}
+            // As near as it gets may be a cave right below: nobody goes down there for nothing.
+            if(p!=null&&(reaches||!astray(r,p))){end=p.getTarget();r.getNavigation().moveTo(p,speed);}
         }
     }
+
+    /** From the light into the dark. */
+    private static boolean astray(Resident r,Path p){return p.getEndNode()!=null&&r.gloomy(p.getEndNode().asBlockPos())&&!r.gloomy(r.blockPosition());}
 
     static final class Go extends Goal {
         private final Resident r;private final Walk walk;private Resident.Errand now;
@@ -75,25 +79,26 @@ final class ResidentGoals {
         @Override public void stop(){if(r.isSleeping())r.stopSleeping();r.getNavigation().stop();}
     }
 
-    /** Goes for an attacker nearby, also one who shoots, as long as it is not badly hurt. The blow itself is not part of this. */
+    /** Goes for an attacker nearby, also one who shoots, or shoots at it with a bow, as long as it is not badly hurt. The blow itself is not part of this. In a raid only guards go for raiders: everybody else is on the way indoors, and only minds the usual monsters. */
     static final class Fight extends Goal {
         private static final double FAR=12;
         private final Resident r;private int left;
         Fight(Resident r){this.r=r;setFlags(EnumSet.of(Flag.MOVE,Flag.LOOK));}
-        @Override public boolean canUse(){var foe=r.foe();return foe!=null&&!r.isBaby()&&!r.isSleeping()&&!r.weak()&&r.getHealth()>=r.getMaxHealth()*.4F&&r.distanceToSqr(foe)<=FAR*FAR;}
+        @Override public boolean canUse(){var foe=r.foe();return foe!=null&&(r.bold()||!r.alarm.getAsBoolean()||r.stray(foe))&&!r.isBaby()&&!r.isSleeping()&&!r.weak()&&r.getHealth()>=r.getMaxHealth()*.4F&&r.distanceToSqr(foe)<=(r.archer()?Resident.SHOT*Resident.SHOT:FAR*FAR);}
         @Override public void start(){left=0;r.getNavigation().stop();}
-        @Override public void tick(){var foe=r.foe();if(foe==null)return;r.getLookControl().setLookAt(foe,30,30);if(--left<=0){left=reducedTickDelay(10);r.getNavigation().moveTo(foe,.7);}}
-        @Override public void stop(){r.getNavigation().stop();}
+        @Override public void tick(){var foe=r.foe();if(foe==null)return;r.getLookControl().setLookAt(foe,30,30);if(r.shoots(foe)&&r.level() instanceof net.minecraft.server.level.ServerLevel l){r.getNavigation().stop();left=0;r.draw(l,foe);return;}r.lower();if(--left<=0){left=reducedTickDelay(10);r.getNavigation().moveTo(foe,.7);}}
+        @Override public void stop(){r.lower();r.getNavigation().stop();}
     }
 
-    /** A guard on the way to a monster, also down into a mine. */
+    /** A guard on the way to a monster, also down into a mine, or to the other guards. */
     static final class Hunt extends Goal {
         private final Resident r;private final Walk walk;private BlockPos to;
         Hunt(Resident r){this.r=r;walk=new Walk(r);setFlags(EnumSet.of(Flag.MOVE));}
-        @Override public boolean canUse(){return r.quarry()!=null&&r.bold()&&!r.isSleeping();}
+        @Override public boolean canUse(){return (r.quarry()!=null||r.post()!=null)&&r.bold()&&!r.isSleeping();}
         @Override public void start(){r.halt();to=null;}
         @Override public void tick(){
-            BlockPos at=r.quarry().blockPosition();if(to==null||!to.closerThan(at,3)){to=at;walk.reset();r.getNavigation().stop();}walk.on(to,.75,1);
+            if(r.quarry()==null&&r.post().closerToCenterThan(r.position(),4)){to=null;r.getNavigation().stop();return;}
+            BlockPos at=r.quarry()==null?r.post():r.quarry().blockPosition();if(to==null||!to.closerThan(at,3)){to=at;walk.reset();r.getNavigation().stop();}walk.on(to,.75,1);
         }
         @Override public void stop(){r.getNavigation().stop();}
     }
@@ -101,7 +106,7 @@ final class ResidentGoals {
     static final class Flee extends Goal {
         private final Resident r;private int left;
         Flee(Resident r){this.r=r;setFlags(EnumSet.of(Flag.MOVE));}
-        private boolean afraid(){return r.threat!=null&&r.threat.isAlive()&&!(r.quarry()!=null&&r.bold())&&!r.isSleeping()&&!r.alarm.getAsBoolean();}
+        private boolean afraid(){return r.threat!=null&&r.threat.isAlive()&&!((r.quarry()!=null||r.post()!=null)&&r.bold())&&!r.isSleeping()&&(!r.alarm.getAsBoolean()||r.stray(r.threat));}
         @Override public boolean canUse(){return afraid();}
         @Override public void start(){left=0;r.halt();}
         @Override public void tick(){
@@ -124,6 +129,7 @@ final class ResidentGoals {
         private final Resident r;
         Stroll(Resident r){super(r,.5,160,false);this.r=r;}
         @Override public boolean canUse(){return !r.resting()&&!r.alarm.getAsBoolean()&&super.canUse();}
+        @Override public void start(){Path p=r.getNavigation().createPath(wantedX,wantedY,wantedZ,0);if(p!=null&&!astray(r,p))r.getNavigation().moveTo(p,speedModifier);}
         @Override protected Vec3 getPosition(){
             if(r.hasHome()&&!r.level().canSeeSky(r.blockPosition())){
                 BlockPos c=r.getHomePosition();var random=r.getRandom();Vec3 out=Vec3.atBottomCenterOf(c.offset(random.nextInt(13)-6,0,random.nextInt(13)-6));

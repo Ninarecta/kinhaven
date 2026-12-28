@@ -1,0 +1,1 @@
+{"variants":{"facing=north":{"model":"kinhaven:block/crate"},"facing=east":{"model":"kinhaven:block/crate","y":90},"facing=south":{"model":"kinhaven:block/crate","y":180},"facing=west":{"model":"kinhaven:block/crate","y":270}}}

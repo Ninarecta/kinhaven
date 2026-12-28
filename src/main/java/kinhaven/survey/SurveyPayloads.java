@@ -1,5 +1,6 @@
 package kinhaven.survey;
 
+import kinhaven.Tr;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -13,8 +14,8 @@ public final class SurveyPayloads {
     public record Offer(int wx,int wz,int trees,String pitWhy,String woodWhy,String areaWhy,String houseWhy,String house,int[] pit,int[] wood,boolean hasPit,boolean hasWood,boolean open,boolean over,String answer) implements CustomPacketPayload {
         public static final Type<Offer> TYPE=new Type<>(Identifier.fromNamespaceAndPath("kinhaven","survey_offer"));
         public static final StreamCodec<FriendlyByteBuf,Offer> CODEC=StreamCodec.ofMember(Offer::write,Offer::new);
-        private Offer(FriendlyByteBuf b){this(b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readUtf(256),b.readUtf(256),b.readUtf(256),b.readUtf(512),b.readUtf(512),b.readVarIntArray(4),b.readVarIntArray(4),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readUtf(256));}
-        private void write(FriendlyByteBuf b){b.writeVarInt(wx);b.writeVarInt(wz);b.writeVarInt(trees);b.writeUtf(pitWhy,256);b.writeUtf(woodWhy,256);b.writeUtf(areaWhy,256);b.writeUtf(houseWhy,512);b.writeUtf(house,512);b.writeVarIntArray(pit);b.writeVarIntArray(wood);for(boolean x:new boolean[]{hasPit,hasWood,open,over})b.writeBoolean(x);b.writeUtf(answer,256);}
+        private Offer(FriendlyByteBuf b){this(b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readUtf(Tr.MOST),b.readUtf(Tr.MOST),b.readUtf(Tr.MOST),b.readUtf(Tr.MOST),b.readUtf(Tr.MOST),b.readVarIntArray(4),b.readVarIntArray(4),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readUtf(Tr.MOST));}
+        private void write(FriendlyByteBuf b){b.writeVarInt(wx);b.writeVarInt(wz);b.writeVarInt(trees);b.writeUtf(pitWhy,Tr.MOST);b.writeUtf(woodWhy,Tr.MOST);b.writeUtf(areaWhy,Tr.MOST);b.writeUtf(houseWhy,Tr.MOST);b.writeUtf(house,Tr.MOST);b.writeVarIntArray(pit);b.writeVarIntArray(wood);for(boolean x:new boolean[]{hasPit,hasWood,open,over})b.writeBoolean(x);b.writeUtf(answer,Tr.MOST);}
         @Override public Type<Offer> type(){return TYPE;}
     }
     /** {@code name}: of a house. */

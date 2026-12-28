@@ -41,7 +41,7 @@ public final class StartProbe {
         final GameTestHelper helper;final ServerLevel level;final String mode=System.getProperty("colony.start.mode","jobs"),tag=mode+"-"+System.getProperty("colony.start.repeat","1");
         final boolean own;final List<String> rows=new ArrayList<>();VillageBuilder.Built built;CoreVillage village;ServerPlayer owner;int tick,begun;StartTick span;
         Run(GameTestHelper h){helper=h;level=h.getLevel();own=true;if(!List.of("jobs","spread").contains(mode))throw new IllegalArgumentException(mode);}
-        void check(boolean ok,String text){if(!ok)throw helper.assertionException(Component.literal(text));}
+        void check(boolean ok,String text){text=kinhaven.Tr.ja(text);if(!ok)throw helper.assertionException(Component.literal(text));}
         void prepare(){
             var data=EconomyState.get(level);check(data.villages.isEmpty(),"World is not fresh");ColonyRuntime.get(level).autoScenes=false;data.enabled=false;BlockPos c=helper.absolutePos(new BlockPos(1,30,1));
             level.getServer().setDifficulty(Difficulty.NORMAL,true);level.getGameRules().set(GameRules.SPAWN_MOBS,false,level.getServer());helper.setTime(5000);

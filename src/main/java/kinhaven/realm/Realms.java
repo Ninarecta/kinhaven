@@ -1,5 +1,6 @@
 package kinhaven.realm;
 
+import kinhaven.Tr;
 import kinhaven.EconomyState;
 import kinhaven.VillageRaids;
 import java.util.ArrayDeque;
@@ -24,9 +25,9 @@ public final class Realms extends SavedData implements EconomyState.Politics {
     /** Ledger ticks between two decisions, villages which may belong to realms, and realms at most, those of players included. */
     public static final int TURN=2400,MOST_VILLAGES=1000,MOST=16,NEAR=6;
     public static final int FRIENDLY=40,ALLY=50,BREAK=10,HATE=-45,TRUCE=8,ALLIES=3;
-    public enum Temper {WARLIKE("好戦的"),TRADER("商売上手"),CALM("温厚");public final String label;Temper(String l){label=l;}}
-    public enum Bond {PEACE("平和"),ALLIANCE("同盟"),WAR("戦争"),TRUCE("休戦");public final String label;Bond(String l){label=l;}}
-    private static final String[] NAMES={"アカツキ","ミナト","コガネ","シラユキ","ミドリ","フジ","クロガネ","アオバ","ハヤテ","イズミ","カスミ","トウゲ"};
+    public enum Temper {WARLIKE(Tr.of("好戦的")),TRADER(Tr.of("商売上手")),CALM(Tr.of("温厚"));public final String label;Temper(String l){label=l;}}
+    public enum Bond {PEACE(Tr.of("平和")),ALLIANCE(Tr.of("同盟")),WAR(Tr.of("戦争")),TRUCE(Tr.of("休戦"));public final String label;Bond(String l){label=l;}}
+    public static final String[] NAMES={"アカツキ","ミナト","コガネ","シラユキ","ミドリ","フジ","クロガネ","アオバ","ハヤテ","イズミ","カスミ","トウゲ"};
     private static final int[] COLORS={0xE5484D,0x3E8BFF,0xF2C230,0xE6EDF5,0x4CC26A,0xA56BEB,0x6B7480,0x1FB8A6,0xFF8A3D,0x7FD4FF,0xF08FC0,0xA8763E};
     public static final class Realm {
         public final int id;public final String name;public final int color;public final Temper temper;
@@ -87,14 +88,14 @@ public final class Realms extends SavedData implements EconomyState.Politics {
     // ---- founding ----
     /** Null when done, or why not. Capitals lie far apart, and every village belongs to the nearest one. */
     public String found(EconomyState d,int count,long seed){
-        if(founded())return "国はもうあります。";List<EconomyState.Village> all=d.villages.stream().filter(v->!v.physical).limit(MOST_VILLAGES).toList();
-        if(count<2||count>NAMES.length)return "国の数は2～"+NAMES.length+"です。";if(all.size()<count*3)return "遠隔村が足りません。国1つに3村は要ります (今 "+all.size()+"村)。/colony map villages 100 などで増やせます。";
+        if(founded())return Tr.of("国はもうあります。");List<EconomyState.Village> all=d.villages.stream().filter(v->!v.physical).limit(MOST_VILLAGES).toList();
+        if(count<2||count>NAMES.length)return Tr.of("国の数は2～%sです。",NAMES.length);if(all.size()<count*3)return Tr.of("遠隔村が足りません。国1つに3村は要ります (今 %s村)。/colony map villages 100 などで増やせます。",all.size());
         this.seed=seed;of=new int[d.villages.size()];Arrays.fill(of,-1);rest=new int[of.length];
         List<EconomyState.Village> capitals=new ArrayList<>(List.of(all.get(random(all.size()))));
         while(capitals.size()<count)capitals.add(all.stream().max(java.util.Comparator.comparingDouble(v->capitals.stream().mapToDouble(c->far(v,c)).min().orElse(0))).orElseThrow());
         for(int i=0;i<count;i++){Realm r=new Realm(i,NAMES[i]+"の国",COLORS[i],Temper.values()[random(3)],null);r.capital=capitals.get(i).id;add(r);}
         for(var v:all){int best=0;for(int i=1;i<count;i++)if(far(v,capitals.get(i))<far(v,capitals.get(best)))best=i;of[v.id]=best;}
-        neighbours(d);tell("遠くの村が"+count+"つの国に分かれました。",List.of());setDirty();return null;
+        neighbours(d);tell(Tr.of("遠くの村が%sつの国に分かれました。",count),List.of());setDirty();return null;
     }
     private static double far(EconomyState.Village a,EconomyState.Village b){return Math.hypot(a.x-(double)b.x,a.z-(double)b.z);}
     private void neighbours(EconomyState d){
@@ -127,8 +128,8 @@ public final class Realms extends SavedData implements EconomyState.Politics {
             var e=it.next();VillageRaids.Raid r=d.villageRaids.get(e.getKey());if(r!=null&&!r.finished())continue;it.remove();setDirty();if(r==null)continue;
             Realm by=realms.get(e.getValue()),to=of(r.village);if(to==null||to==by||tie(by.id,to.id).bond!=Bond.WAR)continue;
             if(r.status==VillageRaids.Status.DEFENDED){repelled++;tie(by.id,to.id).repelled++;continue;}
-            of[r.village]=by.id;rest[r.village]=turn+3;conquests++;tell(by.name+"が"+to.name+"の村"+r.village+"を奪いました。",List.of(by.id,to.id));
-            if(villages(to)==0){to.capital=-1;fallen++;tell(to.name+"は滅びました。",List.of(by.id,to.id));for(Realm o:realms)if(o!=to){Tie t=tie(o.id,to.id);if(t.bond!=Bond.PEACE){t.bond=Bond.PEACE;t.since=turn;}}}
+            of[r.village]=by.id;rest[r.village]=turn+3;conquests++;tell(Tr.of("%sが%sの村%sを奪いました。",by.name,to.name,r.village),List.of(by.id,to.id));
+            if(villages(to)==0){to.capital=-1;fallen++;tell(Tr.of("%sは滅びました。",to.name),List.of(by.id,to.id));for(Realm o:realms)if(o!=to){Tie t=tie(o.id,to.id);if(t.bond!=Bond.PEACE){t.bond=Bond.PEACE;t.since=turn;}}}
             else if(to.capital==r.village){int best=-1;for(int i=0;i<of.length;i++)if(of[i]==to.id&&(best<0||d.villages.get(i).population>d.villages.get(best).population))best=i;to.capital=best;}
         }
     }
@@ -143,7 +144,7 @@ public final class Realms extends SavedData implements EconomyState.Politics {
             for(Realm r:List.of(x,y)){if(r.temper==Temper.WARLIKE)goal-=20;if(r.temper==Temper.TRADER)goal+=16;}if(border[a][b]>0)goal-=Math.min(28,10+border[a][b]/2);
             int more=(int)Math.round((goal-t.opinion)*.05)+Math.min(4,t.trade/6)+random(11)-5;t.trade=0;int foes=0;
             // Something happens between two realms now and then, and is not forgotten soon.
-            if(random(100)<12){int luck=random(2);more+=luck==0?-25:20;if(x.owner!=null||y.owner!=null||border[a][b]>0)tell(x.name+"と"+y.name+(luck==0?"の間で、国境のもめごとがありました。":"が、互いの祭りに人を招きました。"),List.of(a,b));}
+            if(random(100)<12){int luck=random(2);more+=luck==0?-25:20;if(x.owner!=null||y.owner!=null||border[a][b]>0)tell(Tr.of("%sと%s%s",x.name,y.name,luck==0?Tr.of("の間で、国境のもめごとがありました。"):Tr.of("が、互いの祭りに人を招きました。")),List.of(a,b));}
             for(Realm o:realms)if(o!=x&&o!=y&&!o.gone()){Bond p=tie(a,o.id).bond,q=tie(b,o.id).bond;if(p==Bond.WAR&&q==Bond.WAR)foes++;else if(p==Bond.WAR&&q==Bond.ALLIANCE||p==Bond.ALLIANCE&&q==Bond.WAR)more-=5;}
             more+=Math.min(2,foes)*6;if(giant)more+=a==first||b==first?balance==DISLIKE?-4:0:3;
             t.opinion=Math.clamp(t.opinion+more,-100,100);
@@ -163,7 +164,7 @@ public final class Realms extends SavedData implements EconomyState.Politics {
                 // Two whose lands do not touch any more have nothing to fight about.
                 if(long_>=4&&(!player&&border==0||random(100)<8+long_*3+t.repelled*4+(weak<.25?-10:0)))peace(x,y);
             }
-            case ALLIANCE->{if(t.opinion<BREAK){set(t,Bond.PEACE);broken++;tell(x.name+"と"+y.name+"の同盟が終わりました。",List.of(x.id,y.id));}}
+            case ALLIANCE->{if(t.opinion<BREAK){set(t,Bond.PEACE);broken++;tell(Tr.of("%sと%sの同盟が終わりました。",x.name,y.name),List.of(x.id,y.id));}}
             case PEACE->{
                 // A player is asked, and asks, by hand.
                 if(alliances&&!player&&t.opinion>=ALLY&&mayAlly(x,y)==null){ally(x,y);return;}
@@ -178,25 +179,25 @@ public final class Realms extends SavedData implements EconomyState.Politics {
     private void set(Tie t,Bond b){t.bond=b;t.since=turn;t.repelled=0;setDirty();}
     /** Why these two cannot be allies, or null. */
     public String mayAlly(Realm x,Realm y){
-        if(!alliances)return "今は同盟を結べません";Tie t=tie(x.id,y.id);if(t.bond==Bond.WAR)return "戦争中です";if(t.bond==Bond.ALLIANCE)return "もう同盟しています";
-        for(Realm r:List.of(x,y))if(with(r,Bond.ALLIANCE).size()>=ALLIES)return r.name+"の同盟相手は、もう"+ALLIES+"つあります";
-        for(Realm o:with(x,Bond.ALLIANCE))if(tie(y.id,o.id).bond==Bond.WAR)return x.name+"の同盟相手"+o.name+"と"+y.name+"が戦争中です";
-        for(Realm o:with(y,Bond.ALLIANCE))if(tie(x.id,o.id).bond==Bond.WAR)return y.name+"の同盟相手"+o.name+"と"+x.name+"が戦争中です";return null;
+        if(!alliances)return Tr.of("今は同盟を結べません");Tie t=tie(x.id,y.id);if(t.bond==Bond.WAR)return Tr.of("戦争中です");if(t.bond==Bond.ALLIANCE)return Tr.of("もう同盟しています");
+        for(Realm r:List.of(x,y))if(with(r,Bond.ALLIANCE).size()>=ALLIES)return Tr.of("%sの同盟相手は、もう%sつあります",r.name,ALLIES);
+        for(Realm o:with(x,Bond.ALLIANCE))if(tie(y.id,o.id).bond==Bond.WAR)return Tr.of("%sの同盟相手%sと%sが戦争中です",x.name,o.name,y.name);
+        for(Realm o:with(y,Bond.ALLIANCE))if(tie(x.id,o.id).bond==Bond.WAR)return Tr.of("%sの同盟相手%sと%sが戦争中です",y.name,o.name,x.name);return null;
     }
-    private void ally(Realm x,Realm y){set(tie(x.id,y.id),Bond.ALLIANCE);pacts++;tell(x.name+"と"+y.name+"が同盟を結びました。",List.of(x.id,y.id));}
+    private void ally(Realm x,Realm y){set(tie(x.id,y.id),Bond.ALLIANCE);pacts++;tell(Tr.of("%sと%sが同盟を結びました。",x.name,y.name),List.of(x.id,y.id));}
     /** Set each turn: the realm all others fear, or -1. */
     private int feared=-1;private boolean united(Realm by){return balance==UNITE&&by.id==feared;}
     /** The attacked one calls its allies. Whoever does not come is an ally no more. */
     private void war(Realm by,Realm to){
-        Tie t=tie(by.id,to.id);if(t.bond==Bond.ALLIANCE)broken++;set(t,Bond.WAR);t.opinion=Math.min(t.opinion,-60);wars++;tell(by.name+"が"+to.name+"に宣戦しました。",List.of(by.id,to.id));if(!calls)return;
+        Tie t=tie(by.id,to.id);if(t.bond==Bond.ALLIANCE)broken++;set(t,Bond.WAR);t.opinion=Math.min(t.opinion,-60);wars++;tell(Tr.of("%sが%sに宣戦しました。",by.name,to.name),List.of(by.id,to.id));if(!calls)return;
         for(Realm o:with(to,Bond.ALLIANCE)){
-            if(o==by)continue;Tie h=tie(o.id,by.id);if(o.owner!=null){tell("同盟相手の"+to.name+"が、"+by.name+"との戦争で助けを求めています。",List.of(o.id));continue;}
+            if(o==by)continue;Tie h=tie(o.id,by.id);if(o.owner!=null){tell(Tr.of("同盟相手の%sが、%sとの戦争で助けを求めています。",to.name,by.name),List.of(o.id));continue;}
             if(h.bond==Bond.WAR)continue;
-            if(h.bond==Bond.ALLIANCE||h.bond==Bond.TRUCE||random(100)>=60+tie(o.id,to.id).opinion/2+(united(by)?40:0)){Tie u=tie(o.id,to.id);set(u,Bond.PEACE);u.opinion-=30;broken++;tell(o.name+"は"+to.name+"を助けず、同盟は終わりました。",List.of(o.id,to.id));continue;}
-            set(h,Bond.WAR);h.opinion=Math.min(h.opinion,-50);tell(o.name+"が"+to.name+"を助けて、"+by.name+"との戦争に加わりました。",List.of(o.id,to.id,by.id));tie(o.id,to.id).opinion=Math.min(100,tie(o.id,to.id).opinion+10);
+            if(h.bond==Bond.ALLIANCE||h.bond==Bond.TRUCE||random(100)>=60+tie(o.id,to.id).opinion/2+(united(by)?40:0)){Tie u=tie(o.id,to.id);set(u,Bond.PEACE);u.opinion-=30;broken++;tell(Tr.of("%sは%sを助けず、同盟は終わりました。",o.name,to.name),List.of(o.id,to.id));continue;}
+            set(h,Bond.WAR);h.opinion=Math.min(h.opinion,-50);tell(Tr.of("%sが%sを助けて、%sとの戦争に加わりました。",o.name,to.name,by.name),List.of(o.id,to.id,by.id));tie(o.id,to.id).opinion=Math.min(100,tie(o.id,to.id).opinion+10);
         }
     }
-    private void peace(Realm x,Realm y){Tie t=tie(x.id,y.id);set(t,Bond.TRUCE);t.opinion=Math.max(t.opinion,-20);tell(x.name+"と"+y.name+"が休戦しました。",List.of(x.id,y.id));}
+    private void peace(Realm x,Realm y){Tie t=tie(x.id,y.id);set(t,Bond.TRUCE);t.opinion=Math.max(t.opinion,-20);tell(Tr.of("%sと%sが休戦しました。",x.name,y.name),List.of(x.id,y.id));}
     /** Sends raids on villages at the front, the weakest first. */
     private void march(EconomyState d,Realm by,Realm to,double[] power){
         int strength=5+random(4)+(by.temper==Temper.WARLIKE?1:0)+(power[by.id]>power[to.id]*1.5?2:0);
@@ -210,16 +211,16 @@ public final class Realms extends SavedData implements EconomyState.Politics {
 
     // ---- players ----
     public String propose(Realm me,Realm to){
-        String no=mayAlly(me,to);if(no!=null)return no+"。";int o=tie(me.id,to.id).opinion;if(o<FRIENDLY)return to.name+"に断られました。友好度が"+FRIENDLY+"になると応じます (今 "+o+")。";ally(me,to);return null;
+        String no=mayAlly(me,to);if(no!=null)return Tr.of("%s。",no);int o=tie(me.id,to.id).opinion;if(o<FRIENDLY)return Tr.of("%sに断られました。友好度が%sになると応じます (今 %s)。",to.name,FRIENDLY,o);ally(me,to);return null;
     }
     public String declare(Realm me,Realm to){
-        Tie t=tie(me.id,to.id);if(t.bond==Bond.WAR)return "もう戦争中です。";if(t.bond==Bond.TRUCE)return "休戦中です。あと"+(TRUCE-turn+t.since)+"期は宣戦できません。";
-        for(Realm o:with(me,Bond.WAR))if(tie(to.id,o.id).bond==Bond.WAR&&t.bond==Bond.ALLIANCE)return "同じ敵と戦っている同盟相手です。";
+        Tie t=tie(me.id,to.id);if(t.bond==Bond.WAR)return Tr.of("もう戦争中です。");if(t.bond==Bond.TRUCE)return Tr.of("休戦中です。あと%s期は宣戦できません。",TRUCE-turn+t.since);
+        for(Realm o:with(me,Bond.WAR))if(tie(to.id,o.id).bond==Bond.WAR&&t.bond==Bond.ALLIANCE)return Tr.of("同じ敵と戦っている同盟相手です。");
         for(Realm o:with(to,Bond.WAR))if(tie(me.id,o.id).bond==Bond.ALLIANCE){Tie u=tie(me.id,o.id);u.opinion=Math.min(100,u.opinion+20);}war(me,to);return null;
     }
     public String appease(Realm me,Realm to){
-        Tie t=tie(me.id,to.id);if(t.bond==Bond.ALLIANCE){set(t,Bond.PEACE);t.opinion-=20;broken++;tell(me.name+"が"+to.name+"との同盟をやめました。",List.of(me.id,to.id));return null;}
-        if(t.bond!=Bond.WAR)return "戦争中でも同盟中でもありません。";int need=3-Math.min(3,t.repelled);if(turn-t.since<need)return to.name+"はまだ戦うつもりです。あと"+(need-turn+t.since)+"期待つか、襲撃を撃退すると応じます。";peace(me,to);return null;
+        Tie t=tie(me.id,to.id);if(t.bond==Bond.ALLIANCE){set(t,Bond.PEACE);t.opinion-=20;broken++;tell(Tr.of("%sが%sとの同盟をやめました。",me.name,to.name),List.of(me.id,to.id));return null;}
+        if(t.bond!=Bond.WAR)return Tr.of("戦争中でも同盟中でもありません。");int need=3-Math.min(3,t.repelled);if(turn-t.since<need)return Tr.of("%sはまだ戦うつもりです。あと%s期待つか、襲撃を撃退すると応じます。",to.name,need-turn+t.since);peace(me,to);return null;
     }
     public void please(Realm me,Realm to,int n){Tie t=tie(me.id,to.id);t.opinion=Math.clamp(t.opinion+n,-100,100);setDirty();}
     /** A raid of this realm on a player's village was beaten off. */

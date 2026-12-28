@@ -1,5 +1,6 @@
 package kinhaven.talk;
 
+import kinhaven.Tr;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -28,7 +29,7 @@ public final class Bonds extends SavedData {
     boolean mayGive(UUID r,UUID p,long day){return !today(r,p,day).gift;}
     void give(UUID r,UUID p,long day,boolean loved){Bond b=today(r,p,day);b.gift=true;add(b,loved?10:5);}
     void forget(UUID resident){if(bonds.keySet().removeIf(k->k.resident.equals(resident)))setDirty();}
-    public static String level(int points){return points>=CLOSE?"親友":points>=FRIEND?"友だち":points>=10?"顔見知り":"知り合ったばかり";}
+    public static String level(int points){return points>=CLOSE?Tr.of("親友"):points>=FRIEND?Tr.of("友だち"):points>=10?Tr.of("顔見知り"):Tr.of("知り合ったばかり");}
     public CompoundTag save(){
         CompoundTag n=new CompoundTag();n.putInt("schema",1);ListTag l=new ListTag();
         bonds.forEach((k,b)->{if(b.points==0)return;CompoundTag t=new CompoundTag();t.putString("resident",k.resident.toString());t.putString("player",k.player.toString());t.putLongArray("data",new long[]{b.points,b.day,b.chats,b.greeted?1:0,b.gift?1:0});l.add(t);});

@@ -1,5 +1,6 @@
 package kinhaven.work;
 
+import kinhaven.Tr;
 import kinhaven.core.CoreVillage;
 import kinhaven.core.CoreVillages;
 import java.util.ArrayList;
@@ -47,7 +48,7 @@ public final class Sites extends SavedData {
         CoreVillages all=CoreVillages.get(l);CoreVillage in=all.activeContaining(at);if(in!=null)return in;double best=Double.MAX_VALUE;
         for(CoreVillage v:all.all())if(v.active&&near(v,at.getX(),at.getZ())){double d=v.core.distSqr(at);if(d<best){best=d;in=v;}}return in;
     }
-    private static boolean near(CoreVillage v,int x,int z){int far=kinhaven.core.VillageArea.CORE_RADIUS+MARGIN;return Math.abs(x-v.core.getX())<=far&&Math.abs(z-v.core.getZ())<=far;}
+    private static boolean near(CoreVillage v,int x,int z){int far=v.radius()+MARGIN;return Math.abs(x-v.core.getX())<=far&&Math.abs(z-v.core.getZ())<=far;}
     public static int deepest(int wide){return deepest(wide,wide);}
     public static int deepest(int wx,int wz){return 2*(wx+wz-2);}
     /** Sides of an area which a player marked by its corners. */
@@ -76,7 +77,7 @@ public final class Sites extends SavedData {
         /** Where trees are looked for. */
         BlockPos low(){return area!=null?new BlockPos(area[0],area[4]-6-area[5],area[1]):at.offset(-reach,-6,-reach);}
         BlockPos high(){return area!=null?new BlockPos(area[0]+area[2]-1,area[4]+6+area[5],area[1]+area[3]-1):at.offset(reach,6,reach);}
-        boolean holds(BlockPos p){BlockPos a=low(),b=high();return p.getX()>=a.getX()&&p.getX()<=b.getX()&&p.getZ()>=a.getZ()&&p.getZ()<=b.getZ();}
+        public boolean holds(BlockPos p){BlockPos a=low(),b=high();return p.getX()>=a.getX()&&p.getX()<=b.getX()&&p.getZ()>=a.getZ()&&p.getZ()<=b.getZ();}
         Site(int village,BlockPos at,boolean wood,Direction front){this.village=village;this.at=at.immutable();this.wood=wood;this.front=front;goal=wood?LOGS:STONES;}
         public int[] chosen(){return new int[]{shaft!=null?TUNNEL:area!=null?0:wood?reach:wide,wood?0:deep,goal,every?1:0};}
         /** Its width is settled. */
@@ -128,21 +129,21 @@ public final class Sites extends SavedData {
     }
     /** For tests: the size of a tree, or what keeps it from being one. */
     public static String why(ServerLevel l,BlockPos base){
-        List<BlockPos> t=tree(l,base);if(t!=null)return t.size()+"個";for(BlockPos q:BlockPos.betweenClosed(base.offset(-4,0,-4),base.offset(4,9,4)))if(tree(l.getBlockState(q))!=null)for(Direction d:Direction.values()){BlockState s=l.getBlockState(q.relative(d));if(!wild(s)&&tree(s)==null)return q.toShortString()+" "+d+" "+s;}
-        return "土 "+soil(l.getBlockState(base.below()));
+        List<BlockPos> t=tree(l,base);if(t!=null)return Tr.of("%s個",t.size());for(BlockPos q:BlockPos.betweenClosed(base.offset(-4,0,-4),base.offset(4,9,4)))if(tree(l.getBlockState(q))!=null)for(Direction d:Direction.values()){BlockState s=l.getBlockState(q.relative(d));if(!wild(s)&&tree(s)==null)return q.toShortString()+" "+d+" "+s;}
+        return Tr.of("土 %s",soil(l.getBlockState(base.below())));
     }
 
     // ---- signs ----
     /** What the tag does on this block, in words, or null when it is no sign of a site. */
     public static String toggle(ServerLevel l,BlockPos at,UUID player,boolean operator){
         BlockState s=l.getBlockState(at);boolean wood=s.is(Blocks.FLETCHING_TABLE);if(!wood&&!s.is(Blocks.STONECUTTER))return null;Sites data=get(l);
-        CoreVillage v=l.dimension()==net.minecraft.world.level.Level.OVERWORLD?CoreVillages.get(l).activeContaining(at):null;if(v==null)return "村コアの範囲の外です。";if(!operator&&!v.may(player))return "この村の所有者ではないため変更できません。";
-        for(Site x:data.all)if(x.at.equals(at)){data.all.remove(x);data.setDirty();return (x.wood?"伐採場":"採掘場")+"の登録を外しました。";}
-        for(Site x:data.of(v.id))if(x.wood==wood&&!x.finished)return (wood?"伐採場":"採掘場")+"は、1つの村に1か所までです (今は "+x.at.toShortString()+")。";
+        CoreVillage v=l.dimension()==net.minecraft.world.level.Level.OVERWORLD?CoreVillages.get(l).activeContaining(at):null;if(v==null)return Tr.of("村コアの範囲の外です。");if(!operator&&!v.may(player))return Tr.of("この村の所有者ではないため変更できません。");
+        for(Site x:data.all)if(x.at.equals(at)){data.all.remove(x);data.setDirty();return Tr.of("%sの登録を外しました。",x.wood?Tr.of("伐採場"):Tr.of("採掘場"));}
+        for(Site x:data.of(v.id))if(x.wood==wood&&!x.finished)return Tr.of("%sは、1つの村に1か所までです (今は %s)。",wood?Tr.of("伐採場"):Tr.of("採掘場"),x.at.toShortString());
         Site n=new Site(v.id,at,wood,wood?Direction.NORTH:s.getValue(StonecutterBlock.FACING));String no=wood?null:pit(l,v,n);if(no!=null)return no;
         data.all.removeIf(x->x.village==v.id&&x.finished&&x.wood==wood);data.all.add(n);data.setDirty();return began(n);
     }
-    private static String began(Site n){if(n.tunnel())return "坑道にしました。入口は "+Tunnel.station(n,0).toShortString()+" です。階段で下り、16ブロックごとに横へ掘ります。支柱、足場、明かりは住民が作ります。";if(n.marked())return n.wood?"伐採場にしました。"+n.wx()+"×"+n.wz()+"の範囲の、自然の木を切って植え直します。":"採掘場にしました。"+n.wx()+"×"+n.wz()+"の範囲を、壁に階段を残しながら、深さ"+n.deep+"まで掘ります。";return n.wood?"伐採場に登録しました。ここから"+n.reach+"ブロック以内の、自然の木を切って植え直します。":"採掘場に登録しました。石切台の正面の"+n.wide+"×"+n.wide+"を、壁に階段を残しながら、深さ"+n.deep+"まで掘ります。";}
+    private static String began(Site n){if(n.tunnel())return Tr.of("坑道にしました。入口は %s です。階段で下り、16ブロックごとに横へ掘ります。支柱、足場、明かりは住民が作ります。",Tunnel.station(n,0).toShortString());if(n.marked())return n.wood?Tr.of("伐採場にしました。%s×%sの範囲の、自然の木を切って植え直します。",n.wx(),n.wz()):Tr.of("採掘場にしました。%s×%sの範囲を、壁に階段を残しながら、深さ%sまで掘ります。",n.wx(),n.wz(),n.deep);return n.wood?Tr.of("伐採場に登録しました。ここから%sブロック以内の、自然の木を切って植え直します。",n.reach):Tr.of("採掘場に登録しました。石切台の正面の%s×%sを、壁に階段を残しながら、深さ%sまで掘ります。",n.wide,n.wide,n.deep);}
 
     // ---- choices of a player, who may be anybody: the caller has checked whose village it is ----
     /** An answer in words, and whether it was done. */
@@ -151,18 +152,18 @@ public final class Sites extends SavedData {
     public Site find(int village,boolean wood){Site last=null;for(Site s:all)if(s.village==village&&s.wood==wood){if(!s.finished)return s;last=s;}return last;}
     /** {@code set}: width and depth, or the reach and nothing; the goal; and 1 for all ores. */
     private static String choose(Site n,int[] set){
-        if(set.length!=4||!(n.wood?LOG_GOALS:STONE_GOALS).contains(set[2]))return "その設定は選べません。";n.goal=set[2];
-        if(!n.wood&&(set[0]==TUNNEL||n.tunnel())){if(set[0]!=TUNNEL)return "坑道と露天掘りは、後から入れ替えられません。「ここへ移す」で作り直せます。";if(!TUNNELS.contains(set[1]))return "その設定は選べません。";n.deep=set[1];n.every=true;return null;}
-        if(n.marked()){if(n.wood)return null;if(!DEPTHS.contains(set[1]))return "その設定は選べません。";int most=deepest(n.wx(),n.wz());if(set[1]>most)return n.wx()+"×"+n.wz()+"の範囲では、深さ"+most+"までです。壁に沿って階段を残すためです。";n.deep=set[1];n.every=set[3]!=0;return null;}
-        if(n.wood){if(!REACHES.contains(set[0]))return "その設定は選べません。";n.reach=set[0];return null;}
-        if(!WIDTHS.contains(set[0])||!DEPTHS.contains(set[1]))return "その設定は選べません。";if(set[1]>deepest(set[0]))return "広さ"+set[0]+"では、深さ"+deepest(set[0])+"までです。壁に沿って階段を残すためです。";
+        if(set.length!=4||!(n.wood?LOG_GOALS:STONE_GOALS).contains(set[2]))return Tr.of("その設定は選べません。");n.goal=set[2];
+        if(!n.wood&&(set[0]==TUNNEL||n.tunnel())){if(set[0]!=TUNNEL)return Tr.of("坑道と露天掘りは、後から入れ替えられません。「ここへ移す」で作り直せます。");if(!TUNNELS.contains(set[1]))return Tr.of("その設定は選べません。");n.deep=set[1];n.every=true;return null;}
+        if(n.marked()){if(n.wood)return null;if(!DEPTHS.contains(set[1]))return Tr.of("その設定は選べません。");int most=deepest(n.wx(),n.wz());if(set[1]>most)return Tr.of("%s×%sの範囲では、深さ%sまでです。壁に沿って階段を残すためです。",n.wx(),n.wz(),most);n.deep=set[1];n.every=set[3]!=0;return null;}
+        if(n.wood){if(!REACHES.contains(set[0]))return Tr.of("その設定は選べません。");n.reach=set[0];return null;}
+        if(!WIDTHS.contains(set[0])||!DEPTHS.contains(set[1]))return Tr.of("その設定は選べません。");if(set[1]>deepest(set[0]))return Tr.of("広さ%sでは、深さ%sまでです。壁に沿って階段を残すためです。",set[0],deepest(set[0]));
         n.wide=set[0];n.deep=set[1];n.every=set[3]!=0;return null;
     }
     /** Puts the sign down in front of somebody and begins there. One which was somewhere else is given up. */
     public static Said place(ServerLevel l,CoreVillage v,BlockPos feet,Direction front,boolean wood,int[] set){
         if(!wood&&set.length==4&&set[0]==TUNNEL)return mark(l,v,feet.below(),null,false,set);
-        BlockPos at=feet.relative(front);if(!v.area().contains(at.getX(),at.getZ()))return new Said(false,"村コアの範囲の中で押してください。");
-        BlockState here=state(l,at),low=state(l,at.below());if(here==null||low==null||!here.canBeReplaced()||!here.getFluidState().isEmpty()||!low.isFaceSturdy(l,at.below(),Direction.UP))return new Said(false,"目の前の足元に、"+(wood?"矢細工台":"石切台")+"を置ける平らな場所がありません。");
+        BlockPos at=feet.relative(front);if(!v.area().contains(at.getX(),at.getZ()))return new Said(false,Tr.of("村コアの範囲の中で押してください。"));
+        BlockState here=state(l,at),low=state(l,at.below());if(here==null||low==null||!here.canBeReplaced()||!here.getFluidState().isEmpty()||!low.isFaceSturdy(l,at.below(),Direction.UP))return new Said(false,Tr.of("目の前の足元に、%sを置ける平らな場所がありません。",wood?Tr.of("矢細工台"):Tr.of("石切台")));
         Site n=new Site(v.id,at,wood,wood?Direction.NORTH:front);n.placed=true;String no=choose(n,set);if(no==null&&!wood)no=pit(l,v,n);if(no!=null)return new Said(false,no);
         Sites data=get(l);for(Site x:data.of(v.id))if(x.wood==wood)data.clear(l,x);
         l.setBlock(at,wood?Blocks.FLETCHING_TABLE.defaultBlockState():Blocks.STONECUTTER.defaultBlockState().setValue(StonecutterBlock.FACING,front),3);data.all.add(n);data.setDirty();return new Said(true,began(n));
@@ -173,15 +174,15 @@ public final class Sites extends SavedData {
         Site n=new Site(v.id,at,wood,Direction.NORTH);n.placed=true;n.area=new int[]{Math.min(a.getX(),b.getX()),Math.min(a.getZ(),b.getZ()),Math.abs(a.getX()-b.getX())+1,Math.abs(a.getZ()-b.getZ())+1,y,wood?Math.min(12,Math.abs(a.getY()-b.getY())):0};return n;
     }
     private static String reach(ServerLevel l,CoreVillage v,int[] a){
-        int x=a[0]+a[2]-1,z=a[1]+a[3]-1;if(!near(v,a[0],a[1])||!near(v,x,z))return "範囲が、村から遠すぎます。村コアの範囲の外は、"+MARGIN+"ブロックまでです。";
-        for(CoreVillage o:CoreVillages.get(l).all())if(o.active&&o!=v&&a[0]<=o.core.getX()+kinhaven.core.VillageArea.CORE_RADIUS&&x>=o.core.getX()-kinhaven.core.VillageArea.CORE_RADIUS&&a[1]<=o.core.getZ()+kinhaven.core.VillageArea.CORE_RADIUS&&z>=o.core.getZ()-kinhaven.core.VillageArea.CORE_RADIUS)return "ほかの村の範囲と重なります。";return null;
+        int x=a[0]+a[2]-1,z=a[1]+a[3]-1;if(!near(v,a[0],a[1])||!near(v,x,z))return Tr.of("範囲が、村から遠すぎます。村コアの範囲の外は、%sブロックまでです。",MARGIN);
+        for(CoreVillage o:CoreVillages.get(l).all())if(o.active&&o!=v&&o.area().overlaps(new kinhaven.core.VillageArea(a[0],a[1],x,z)))return Tr.of("ほかの村の範囲と重なります。");return null;
     }
     /** Galleries under this area, or in words why not. One which is too small is made larger, and without {@code b} there is one of the usual size around {@code a}. */
     private static Object tunnel(ServerLevel l,CoreVillage v,BlockPos a,BlockPos b,int[] set){
         int x0=b==null?a.getX()-16:Math.min(a.getX(),b.getX()),x1=b==null?a.getX()+16:Math.max(a.getX(),b.getX()),z0=b==null?a.getZ()-16:Math.min(a.getZ(),b.getZ()),z1=b==null?a.getZ()+16:Math.max(a.getZ(),b.getZ());
         while(x1-x0+1<MINE_NARROW){x1++;if(x1-x0+1<MINE_NARROW)x0--;}while(z1-z0+1<MINE_NARROW){z1++;if(z1-z0+1<MINE_NARROW)z0--;}
-        if(b==null){int far=kinhaven.core.VillageArea.CORE_RADIUS+MARGIN;x0=Math.max(x0,v.core.getX()-far);x1=Math.min(x1,v.core.getX()+far);z0=Math.max(z0,v.core.getZ()-far);z1=Math.min(z1,v.core.getZ()+far);}
-        int[] area={x0,z0,x1-x0+1,z1-z0+1};if(Math.max(area[2],area[3])>MINE_SIDE)return "坑道は、どちらの辺も"+MINE_SIDE+"ブロックまでです。";String no=reach(l,v,area);if(no!=null)return no;
+        if(b==null){int far=v.radius()+MARGIN;x0=Math.max(x0,v.core.getX()-far);x1=Math.min(x1,v.core.getX()+far);z0=Math.max(z0,v.core.getZ()-far);z1=Math.min(z1,v.core.getZ()+far);}
+        int[] area={x0,z0,x1-x0+1,z1-z0+1};if(Math.max(area[2],area[3])>MINE_SIDE)return Tr.of("坑道は、どちらの辺も%sブロックまでです。",MINE_SIDE);String no=reach(l,v,area);if(no!=null)return no;
         Object o=Tunnel.find(l,v,area,a,set[1]);
         // No place for the stair in there: a little beside it will do as well.
         if(!(o instanceof Site)){int[] more={x0-16,z0-16,area[2]+32,area[3]+32};if(reach(l,v,more)==null&&Tunnel.find(l,v,more,a,set[1]) instanceof Site s){
@@ -190,7 +191,7 @@ public final class Sites extends SavedData {
     }
     private static String sides(ServerLevel l,CoreVillage v,Site n){
         int low=n.wood?WOOD_NARROW:NARROW,most=n.wood?WOOD_SIDE:PIT_SIDE;String no=reach(l,v,n.area);if(no!=null)return no;
-        return Math.min(n.wx(),n.wz())<low?(n.wood?"伐採場":"採掘場")+"は、どちらの辺も"+low+"ブロック以上にしてください。":Math.max(n.wx(),n.wz())>most?(n.wood?"伐採場":"採掘場")+"は、どちらの辺も"+most+"ブロックまでです。":null;
+        return Math.min(n.wx(),n.wz())<low?Tr.of("%sは、どちらの辺も%sブロック以上にしてください。",n.wood?Tr.of("伐採場"):Tr.of("採掘場"),low):Math.max(n.wx(),n.wz())>most?Tr.of("%sは、どちらの辺も%sブロックまでです。",n.wood?Tr.of("伐採場"):Tr.of("採掘場"),most):null;
     }
     /** The ground below a block which was pointed at: plants, leaves and trunks do not count. */
     private static BlockPos ground(ServerLevel l,BlockPos p){BlockPos q=p;for(int i=0;i<24;i++,q=q.below()){BlockState s=state(l,q);if(s==null)return p;if(ground(s))return q;if(!wild(s)&&!s.is(BlockTags.LOGS)&&!s.is(BlockTags.LEAVES))return p;}return p;}
@@ -210,7 +211,7 @@ public final class Sites extends SavedData {
     public static Said mark(ServerLevel l,CoreVillage v,BlockPos a,BlockPos b,boolean wood,int[] set){
         Site n;if(wood){a=ground(l,a);b=ground(l,b);n=marked(v,a,b,true,(a.getY()+b.getY())/2,b);String no=sides(l,v,n);if(no==null)no=choose(n,set);if(no!=null)return new Said(false,no);}
         else{Object o=pit(l,v,a,b,set);if(o instanceof String no)return new Said(false,no);n=(Site)o;}
-        BlockPos at=wood?spot(l,v,b.above(),null):n.tunnel()?spot(l,v,Tunnel.station(n,0).offset(-1,0,-1),n):spot(l,v,n.corner().offset(-1,1,-1),n);if(at==null)return new Said(false,"範囲の近くに、"+(wood?"矢細工台":"石切台")+"を置ける場所がありません。");
+        BlockPos at=wood?spot(l,v,b.above(),null):n.tunnel()?spot(l,v,Tunnel.station(n,0).offset(-1,0,-1),n):spot(l,v,n.corner().offset(-1,1,-1),n);if(at==null)return new Said(false,Tr.of("範囲の近くに、%sを置ける場所がありません。",wood?Tr.of("矢細工台"):Tr.of("石切台")));
         Site m=new Site(v.id,at,wood,Direction.NORTH);m.placed=true;m.area=n.area;m.shaft=n.shaft;if(n.tunnel()){m.layer=1;Tunnel.clear(l,m);}m.goal=n.goal;m.deep=n.deep;m.every=n.every;Sites data=get(l);for(Site x:data.of(v.id))if(x.wood==wood)data.clear(l,x);
         l.setBlock(at,(wood?Blocks.FLETCHING_TABLE:Blocks.STONECUTTER).defaultBlockState(),3);if(m.tunnel())Tunnel.mark(l,m);data.all.add(m);data.setDirty();return new Said(true,began(m));
     }
@@ -226,17 +227,17 @@ public final class Sites extends SavedData {
     }
     /** Changes the one there is. A pit which was begun keeps its width. */
     public static Said set(ServerLevel l,CoreVillage v,boolean wood,int[] set){
-        Sites data=get(l);Site n=data.find(v.id,wood);if(n==null)return new Said(false,"まだ場所が決まっていません。");Site to=new Site(n.village,n.at,wood,n.front);to.area=n.area;to.shaft=n.shaft;String no=choose(to,set);if(no!=null)return new Said(false,no);
-        if(n.tunnel()){n.deep=to.deep;n.goal=to.goal;n.finished=n.layer>Tunnel.last(l,n);data.setDirty();return new Said(true,"採掘場の設定を変えました。");}
+        Sites data=get(l);Site n=data.find(v.id,wood);if(n==null)return new Said(false,Tr.of("まだ場所が決まっていません。"));Site to=new Site(n.village,n.at,wood,n.front);to.area=n.area;to.shaft=n.shaft;String no=choose(to,set);if(no!=null)return new Said(false,no);
+        if(n.tunnel()){n.deep=to.deep;n.goal=to.goal;n.finished=n.layer>Tunnel.last(l,n);data.setDirty();return new Said(true,Tr.of("採掘場の設定を変えました。"));}
         if(!wood){
-            if(to.wide!=n.wide){if(n.begun())return new Said(false,"掘り始めた穴の広さは変えられません。ほかの場所へ移すと、選んだ広さで掘り始めます。");no=pit(l,v,to);}else if(to.deep>n.deep)no=stairs(l,to,Math.max(n.deep,0));if(no!=null)return new Said(false,no);
+            if(to.wide!=n.wide){if(n.begun())return new Said(false,Tr.of("掘り始めた穴の広さは変えられません。ほかの場所へ移すと、選んだ広さで掘り始めます。"));no=pit(l,v,to);}else if(to.deep>n.deep)no=stairs(l,to,Math.max(n.deep,0));if(no!=null)return new Said(false,no);
             // What was left standing in the layers above stays there.
             if(!n.hollow)n.finished=n.layer>=to.deep;n.wide=to.wide;n.deep=to.deep;n.every=to.every;
         }
-        n.reach=to.reach;n.goal=to.goal;data.setDirty();return new Said(true,(wood?"伐採場":"採掘場")+"の設定を変えました。");
+        n.reach=to.reach;n.goal=to.goal;data.setDirty();return new Said(true,Tr.of("%sの設定を変えました。",wood?Tr.of("伐採場"):Tr.of("採掘場")));
     }
-    public static Said pause(ServerLevel l,CoreVillage v,boolean wood){Sites data=get(l);Site n=data.find(v.id,wood);if(n==null)return new Said(false,"まだ場所が決まっていません。");n.paused=!n.paused;data.setDirty();return new Said(true,(wood?"伐採場":"採掘場")+(n.paused?"を休みにしました。":"を再開しました。"));}
-    public static Said remove(ServerLevel l,CoreVillage v,boolean wood){Sites data=get(l);boolean any=false;for(Site x:data.of(v.id))if(x.wood==wood){data.clear(l,x);any=true;}return new Said(any,any?(wood?"伐採場":"採掘場")+"をやめました。":"まだ場所が決まっていません。");}
+    public static Said pause(ServerLevel l,CoreVillage v,boolean wood){Sites data=get(l);Site n=data.find(v.id,wood);if(n==null)return new Said(false,Tr.of("まだ場所が決まっていません。"));n.paused=!n.paused;data.setDirty();return new Said(true,(wood?Tr.of("伐採場"):Tr.of("採掘場"))+(n.paused?Tr.of("を休みにしました。"):Tr.of("を再開しました。")));}
+    public static Said remove(ServerLevel l,CoreVillage v,boolean wood){Sites data=get(l);boolean any=false;for(Site x:data.of(v.id))if(x.wood==wood){data.clear(l,x);any=true;}return new Said(any,any?Tr.of("%sをやめました。",wood?Tr.of("伐採場"):Tr.of("採掘場")):Tr.of("まだ場所が決まっていません。"));}
     private void clear(ServerLevel l,Site x){all.remove(x);setDirty();BlockState b=state(l,x.at);if(x.placed&&b!=null&&b.is(x.wood?Blocks.FLETCHING_TABLE:Blocks.STONECUTTER))l.setBlock(x.at,Blocks.AIR.defaultBlockState(),3);}
     /** The place it takes up, for showing it: smallest and largest corner, on the ground. */
     public static BlockPos[] outline(Site n){if(n.tunnel())return new BlockPos[]{n.corner().above(),n.corner().offset(n.wx()-1,1,n.wz()-1)};return n.wood?new BlockPos[]{n.low().atY(n.at.getY()),n.high().atY(n.at.getY())}:new BlockPos[]{n.corner().above(),n.corner().offset(n.wx()-1,1,n.wz()-1)};}
@@ -244,25 +245,25 @@ public final class Sites extends SavedData {
     public static BlockPos[] mouth(Site n){return n.tunnel()?new BlockPos[]{Tunnel.station(n,0).offset(-1,0,-1),Tunnel.station(n,0).offset(5,0,5)}:outline(n);}
     /** Why the stair cannot go on from this step, or null. */
     private static String stairs(ServerLevel l,Site n,int from){
-        BlockPos c=n.corner();if(c.getY()-n.deep<l.getMinY())return "ここは地面の下が浅く、深さ"+n.deep+"までは掘れません (平らなだけのワールドには、石の層がありません)。";
-        for(int x=0;x<n.wx();x++)for(int z=0;z<n.wz();z++){int r=ring(x,z,n.wx(),n.wz());BlockPos p=c.offset(x,-r,z);if(r<from||r>=n.deep)continue;BlockState s=state(l,p);if(s==null)return "掘る場所が読み込まれていません。";if(!s.isFaceSturdy(l,p,Direction.UP))return "階段を残す所に、地面がありません ("+p.toShortString()+")。";}return null;
+        BlockPos c=n.corner();if(c.getY()-n.deep<l.getMinY())return Tr.of("ここは地面の下が浅く、深さ%sまでは掘れません (平らなだけのワールドには、石の層がありません)。",n.deep);
+        for(int x=0;x<n.wx();x++)for(int z=0;z<n.wz();z++){int r=ring(x,z,n.wx(),n.wz());BlockPos p=c.offset(x,-r,z);if(r<from||r>=n.deep)continue;BlockState s=state(l,p);if(s==null)return Tr.of("掘る場所が読み込まれていません。");if(!s.isFaceSturdy(l,p,Direction.UP))return Tr.of("階段を残す所に、地面がありません (%s)。",p.toShortString());}return null;
     }
     /** Why there can be no pit, or null. */
     private static String pit(ServerLevel l,CoreVillage v,Site n){
-        BlockPos c=n.corner();int WX=n.wx(),WZ=n.wz(),DEEP=n.deep;if(!v.area().contains(c.getX(),c.getZ())||!v.area().contains(c.getX()+WX-1,c.getZ()+WZ-1))return "掘る場所が、村コアの範囲からはみ出します。";
+        BlockPos c=n.corner();int WX=n.wx(),WZ=n.wz(),DEEP=n.deep;if(!v.area().contains(c.getX(),c.getZ())||!v.area().contains(c.getX()+WX-1,c.getZ()+WZ-1))return Tr.of("掘る場所が、村コアの範囲からはみ出します。");
         String no=c.getY()-DEEP<l.getMinY()?stairs(l,n,0):null;if(no!=null)return no;BlockPos tree=null;Site old=get(l).find(v.id,false);if(old!=null&&!old.placed)old=null;
         for(BlockPos p:BlockPos.betweenClosed(c.offset(-1,-DEEP,-1),c.offset(WX,4,WZ))){
-            BlockState s=state(l,p);if(s==null)return "掘る場所が読み込まれていません。";if(p.equals(n.at)||old!=null&&p.equals(old.at)||p.getY()<c.getY()&&!s.hasBlockEntity())continue;
-            if(!wild(s)&&!s.is(BlockTags.LOGS)&&!s.is(BlockTags.LEAVES))return "掘る場所か、そのすぐ隣に、掘ってはいけない「"+s.getBlock().getName().getString()+"」があります ("+p.toShortString()+")。";
+            BlockState s=state(l,p);if(s==null)return Tr.of("掘る場所が読み込まれていません。");if(p.equals(n.at)||old!=null&&p.equals(old.at)||p.getY()<c.getY()&&!s.hasBlockEntity())continue;
+            if(!wild(s)&&!s.is(BlockTags.LOGS)&&!s.is(BlockTags.LEAVES))return Tr.of("掘る場所か、そのすぐ隣に、掘ってはいけない「%s」があります (%s)。",Tr.of(s.getBlock().getName()),p.toShortString());
             if(tree==null&&s.is(BlockTags.LOGS))tree=p.immutable();
         }
         // Without its stair nobody could get in or out, and on a steep slope there is hardly anything to dig.
         int solid=0;
         for(int x=0;x<WX;x++)for(int z=0;z<WZ;z++){
-            BlockState high=state(l,c.offset(x,RISE+1,z));if(minable(high))return "掘る場所の斜面が急すぎます。"+RISE+"ブロックより高い所があります ("+c.offset(x,RISE+1,z).toShortString()+")。";
-            int r=ring(x,z,WX,WZ);BlockPos p=c.offset(x,r<0||r>=DEEP?0:-r,z);if(r>=0&&r<DEEP&&!state(l,p).isFaceSturdy(l,p,Direction.UP))return "階段を残す所に、地面がありません ("+p.toShortString()+")。";if(minable(state(l,c.offset(x,0,z))))solid++;
+            BlockState high=state(l,c.offset(x,RISE+1,z));if(minable(high))return Tr.of("掘る場所の斜面が急すぎます。%sブロックより高い所があります (%s)。",RISE,c.offset(x,RISE+1,z).toShortString());
+            int r=ring(x,z,WX,WZ);BlockPos p=c.offset(x,r<0||r>=DEEP?0:-r,z);if(r>=0&&r<DEEP&&!state(l,p).isFaceSturdy(l,p,Direction.UP))return Tr.of("階段を残す所に、地面がありません (%s)。",p.toShortString());if(minable(state(l,c.offset(x,0,z))))solid++;
         }
-        return solid*2<WX*WZ?"掘る場所の斜面が急すぎます。"+(n.marked()?"掘り始める高さと":"石切台と")+"同じ高さの地面が、半分もありません。":tree!=null?"掘る場所に木があります ("+tree.toShortString()+")。":null;
+        return solid*2<WX*WZ?Tr.of("掘る場所の斜面が急すぎます。%s同じ高さの地面が、半分もありません。",n.marked()?Tr.of("掘り始める高さと"):Tr.of("石切台と")):tree!=null?Tr.of("掘る場所に木があります (%s)。",tree.toShortString()):null;
     }
     /** Place in the outermost ring, clockwise from the corner, or -1 inside. The block with number n is the stair n blocks below the ground, and is never dug. */
     public static int ring(int x,int z){return ring(x,z,WIDE);}

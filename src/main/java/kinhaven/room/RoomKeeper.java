@@ -1,5 +1,6 @@
 package kinhaven.room;
 
+import kinhaven.Tr;
 import kinhaven.core.CoreVillage;
 import kinhaven.core.CoreVillages;
 import kinhaven.core.Warehouses;
@@ -50,6 +51,9 @@ public final class RoomKeeper {
     private final ArrayDeque<Question> questions=new ArrayDeque<>();
     private RoomScan scan;private Room scanned;private Question asked;private int cursor;private boolean started;
     Listener listener=(v,r,b)->{};
+    /** The lectern of a hall which a player has built in this village, or null: a room is looked for around it too. */
+    public static java.util.function.BiFunction<ServerLevel,CoreVillage,BlockPos> hall=(l,v)->null;
+    private boolean isHall(CoreVillage v,BlockPos p){return p.equals(hall.apply(level,v));}
     /** Diagnostics: duration of the last tick, and cells examined since start. */
     public long lastNanos,examined;
     private RoomKeeper(ServerLevel level){this.level=level;}
@@ -77,7 +81,11 @@ public final class RoomKeeper {
     public static Look look(ServerLevel l,BlockPos bed){
         BlockState s=l.getBlockState(bed);List<BlockPos> from=new ArrayList<>(List.of(bed));if(s.getBlock() instanceof BedBlock)from.add(bed.relative(s.getValue(BedBlock.FACING).getOpposite()));BlockPos start=bed.above();
         search:for(Direction d:new Direction[]{Direction.UP,Direction.NORTH,Direction.EAST,Direction.SOUTH,Direction.WEST})for(BlockPos p:from)if(Part.of(l.getBlockState(p.relative(d)))==Part.OPEN){start=p.relative(d);break search;}
-        RoomScan n=new RoomScan(l,kinhaven.core.VillageArea.around(bed.getX(),bed.getZ(),128),start);while(n.status==null)n.step(BUDGET);
+        return space(l,start);
+    }
+    /** The same for the space around an open place. */
+    public static Look space(ServerLevel l,BlockPos open){
+        RoomScan n=new RoomScan(l,kinhaven.core.VillageArea.around(open.getX(),open.getZ(),128),open);while(n.status==null)n.step(BUDGET);
         return new Look(n.status==Room.Status.OK,reason(n.status,n.at,0),List.copyOf(n.beds),java.util.Arrays.stream(n.cellArray()).mapToObj(BlockPos::of).toList(),n.shell.longStream().mapToObj(BlockPos::of).toList());
     }
     public boolean idle(){return scan==null&&questions.isEmpty()&&state().rooms.values().stream().noneMatch(r->r.dirty);}
@@ -111,10 +119,11 @@ public final class RoomKeeper {
     // ---- finding ----
     /** One chunk per tick, for the beds and registered chests standing in it. */
     private void discover(List<CoreVillage> villages,long now){
-        int side=8,step=cursor++;CoreVillage v=villages.get(step/(side*side)%villages.size());int i=step%(side*side);
+        int side=(2*kinhaven.core.VillageArea.WIDEST>>4)+2,step=cursor++;CoreVillage v=villages.get(step/(side*side)%villages.size());int i=step%(side*side);
         int cx=(v.area().minX()>>4)+i%side,cz=(v.area().minZ()>>4)+i/side;if(level.getChunkSource().getChunkNow(cx,cz)==null)return;
         List<BlockPos> found=new ArrayList<>(level.getPoiManager().getInChunk(t->t.is(PoiTypes.HOME),new ChunkPos(cx,cz),PoiManager.Occupancy.ANY).map(p->p.getPos()).toList());
         for(var s:v.stores().values())if(s.pos.getX()>>4==cx&&s.pos.getZ()>>4==cz)found.add(s.pos);
+        BlockPos seat=hall.apply(level,v);if(seat!=null&&seat.getX()>>4==cx&&seat.getZ()>>4==cz)found.add(seat);
         RoomState state=state();
         for(BlockPos p:found){
             if(!v.area().contains(p.getX(),p.getZ()))continue;int count=0;boolean known=false;
@@ -134,7 +143,7 @@ public final class RoomKeeper {
     }
     private boolean isSource(CoreVillage v,BlockPos p){
         LevelChunk c=loaded(p);if(c==null)return true;BlockState s=c.getBlockState(p);
-        return s.getBlock() instanceof BedBlock||Warehouses.isChest(s)&&v.stores().containsKey(p.asLong());
+        return s.getBlock() instanceof BedBlock||Warehouses.isChest(s)&&v.stores().containsKey(p.asLong())||isHall(v,p);
     }
     /** An open cell beside the bed or chest; the space above comes first. */
     private BlockPos start(Room r){
@@ -217,30 +226,30 @@ public final class RoomKeeper {
     private static String xyz(BlockPos p){return p==null?"":"("+p.toShortString()+")";}
     public static String reason(Room.Status s,BlockPos at,int same){
         return switch(s){
-            case OK->"問題なし";
-            case PENDING->"これから調べます";
-            case OUTDOORS->"屋外にあります。壁と屋根で囲むと部屋になります";
-            case NO_ROOF->"屋根がありません。"+xyz(at)+" の真上が空いています";
-            case HOLE->"囲いに穴があります。"+xyz(at)+" から外へ出られます";
-            case TOO_LARGE->"広すぎます (空間が"+RoomScan.MAX_CELLS+"ブロックを超えました)。壁やドアで区切ってください。床や壁の穴が洞窟につながっている場合もこうなります";
-            case NO_DOOR->"住民が通れるドアがありません。鉄のドア、柵のゲート、トラップドアは入口に数えません";
-            case DUPLICATE->"部屋 #"+same+" と同じ空間です。別の部屋にするには壁とドアで仕切ってください";
-            case UNLOADED->"一部が読み込まれていません。"+xyz(at)+" に近づくと調べ直します";
-            case OUTSIDE_VILLAGE->"村コアの範囲からはみ出しています。"+xyz(at);
-            case BLOCKED->"調べ始める空間がありません。"+xyz(at)+" の周りをブロックがふさいでいます";
+            case OK->Tr.of("問題なし");
+            case PENDING->Tr.of("これから調べます");
+            case OUTDOORS->Tr.of("屋外にあります。壁と屋根で囲むと部屋になります");
+            case NO_ROOF->Tr.of("屋根がありません。%s の真上が空いています",xyz(at));
+            case HOLE->Tr.of("囲いに穴があります。%s から外へ出られます",xyz(at));
+            case TOO_LARGE->Tr.of("広すぎます (空間が%sブロックを超えました)。壁やドアで区切ってください。床や壁の穴が洞窟につながっている場合もこうなります",RoomScan.MAX_CELLS);
+            case NO_DOOR->Tr.of("住民が通れるドアがありません。鉄のドア、柵のゲート、トラップドアは入口に数えません");
+            case DUPLICATE->Tr.of("部屋 #%s と同じ空間です。別の部屋にするには壁とドアで仕切ってください",same);
+            case UNLOADED->Tr.of("一部が読み込まれていません。%s に近づくと調べ直します",xyz(at));
+            case OUTSIDE_VILLAGE->Tr.of("村コアの範囲からはみ出しています。%s",xyz(at));
+            case BLOCKED->Tr.of("調べ始める空間がありません。%s の周りをブロックがふさいでいます",xyz(at));
         };
     }
-    public static String kindName(Room.Kind k){return switch(k){case BEDROOM->"寝室";case STORAGE->"倉庫";case EMPTY->"空き部屋";};}
+    public static String kindName(Room.Kind k){return switch(k){case BEDROOM->Tr.of("寝室");case STORAGE->Tr.of("倉庫");case EMPTY->Tr.of("空き部屋");};}
     private String title(CoreVillage v,Room r){
-        if(r.ok())return kindName(r.kind())+" #"+r.id;
+        BlockPos seat=hall.apply(level,v);if(r.ok())return (seat!=null&&r.encloses(seat)?Tr.of("集会所"):kindName(r.kind()))+" #"+r.id;if(r.source.equals(seat))return Tr.of("集会所 ")+xyz(seat)+(r.status==Room.Status.PENDING?"":Tr.of(" は部屋になっていません (#%s)",r.id));
         boolean chest=v.stores().containsKey(r.source.asLong());
-        return (chest?"登録チェスト ":"ベッド ")+xyz(r.source)+(r.status==Room.Status.PENDING?"":chest?" は倉庫部屋の中ではありません (登録は有効、#"+r.id+")":" は部屋になっていません (#"+r.id+")");
+        return (chest?Tr.of("登録チェスト "):Tr.of("ベッド "))+xyz(r.source)+(r.status==Room.Status.PENDING?"":chest?Tr.of(" は倉庫部屋の中ではありません (登録は有効、#%s)",r.id):Tr.of(" は部屋になっていません (#%s)",r.id));
     }
-    String announce(CoreVillage v,Room r){return title(v,r)+(r.ok()?" を部屋として認めました。"+contents(v,r):": "+reason(r.status,r.at,r.same));}
-    private String contents(CoreVillage v,Room r){return contents(v,r.volume(),r.beds.size(),r.chests)+(r.beds.isEmpty()?"":" / 割り当て済み "+r.beds.stream().filter(state().beds::containsValue).count()+"人");}
+    String announce(CoreVillage v,Room r){return title(v,r)+(r.ok()?Tr.of(" を部屋として認めました。%s",contents(v,r)):": "+reason(r.status,r.at,r.same));}
+    private String contents(CoreVillage v,Room r){return contents(v,r.volume(),r.beds.size(),r.chests)+(r.beds.isEmpty()?"":Tr.of(" / 割り当て済み %s人",r.beds.stream().filter(state().beds::containsValue).count()));}
     static String contents(CoreVillage v,int volume,int beds,List<BlockPos> chests){
         long tagged=chests.stream().filter(c->v.stores().containsKey(c.asLong())).count();
-        return "広さ "+volume+" / ベッド "+beds+"台"+(chests.isEmpty()?"":" / チェスト "+chests.size()+"ブロック (倉庫に登録 "+tagged+")");
+        return Tr.of("広さ %s / ベッド %s台%s",volume,beds,chests.isEmpty()?"":Tr.of(" / チェスト %sブロック (倉庫に登録 %s)",chests.size(),tagged));
     }
     /** Short form for the core, or all rooms with their residents. */
     public List<String> describe(CoreVillage v,boolean all){
@@ -248,17 +257,17 @@ public final class RoomKeeper {
         long bedrooms=mine.stream().filter(r->r.ok()&&r.kind()==Room.Kind.BEDROOM).count(),stores=mine.stream().filter(r->r.ok()&&r.kind()==Room.Kind.STORAGE).count(),beds=mine.stream().filter(Room::ok).mapToLong(r->r.beds.size()).sum();
         List<Room> bad=mine.stream().filter(r->!r.ok()&&r.status!=Room.Status.DUPLICATE&&!(r.status==Room.Status.OUTDOORS&&v.stores().containsKey(r.source.asLong()))).toList();
         long used=mine.stream().filter(Room::ok).flatMap(r->r.beds.stream()).filter(state().beds::containsValue).count();
-        out.add("部屋: 寝室 "+bedrooms+" (ベッド "+beds+"台、使用 "+used+") / 倉庫 "+stores+" / 部屋になっていない場所 "+bad.size());
+        out.add(Tr.of("部屋: 寝室 %s (ベッド %s台、使用 %s) / 倉庫 %s / 部屋になっていない場所 %s",bedrooms,beds,used,stores,bad.size()));
         if(all){
             Map<BlockPos,UUID> who=new HashMap<>();state().beds.forEach((k,b)->who.put(b,k));
             for(Room r:mine)if(r.ok()){
-                List<String> names=r.beds.stream().filter(who::containsKey).map(b->lodgers.containsKey(who.get(b))?lodgers.get(who.get(b)).name():"未読込の住民").toList();
-                out.add("  "+title(v,r)+" "+xyz(r.source)+" "+contents(v,r.volume(),r.beds.size(),r.chests)+(names.isEmpty()?"":" / "+String.join("、",names))+(r.dirty?" (調べ直し中)":""));
+                List<String> names=r.beds.stream().filter(who::containsKey).map(b->lodgers.containsKey(who.get(b))?lodgers.get(who.get(b)).name():Tr.of("未読込の住民")).toList();
+                out.add("  "+title(v,r)+" "+xyz(r.source)+" "+contents(v,r.volume(),r.beds.size(),r.chests)+(names.isEmpty()?"":" / "+Tr.list(names))+(r.dirty?Tr.of(" (調べ直し中)"):""));
             }
         }
         List<Room> shown=all?mine.stream().filter(r->!r.ok()).toList():bad.subList(0,Math.min(5,bad.size()));
         for(Room r:shown)out.add("  "+title(v,r)+": "+reason(r.status,r.at,r.same));
-        if(!all&&bad.size()>5)out.add("  ほか "+(bad.size()-5)+"か所");
+        if(!all&&bad.size()>5)out.add(Tr.of("  ほか %sか所",bad.size()-5));
         return out;
     }
 }

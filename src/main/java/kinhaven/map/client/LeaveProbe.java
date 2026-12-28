@@ -32,7 +32,7 @@ final class LeaveProbe {
     private final Path out=Path.of(System.getProperty("colony.probe.output","results")),file=out.resolve("map-leave-"+System.getProperty("colony.map.repeat","1")+".txt");
     private volatile long alive=System.nanoTime();private volatile boolean closing;private int waited,failed;
     static void start(){if(Boolean.getBoolean("colony.map.leave"))new LeaveProbe().run();}
-    private synchronized void check(boolean ok,String text){log.add((ok?"OK   ":"FAIL ")+text);System.out.println("[LeaveProbe] "+log.getLast());if(!ok)failed++;try{Files.createDirectories(out);Files.write(file,log);}catch(java.io.IOException e){throw new RuntimeException(e);}}
+    private synchronized void check(boolean ok,String text){text=kinhaven.Tr.ja(text);log.add((ok?"OK   ":"FAIL ")+text);System.out.println("[LeaveProbe] "+log.getLast());if(!ok)failed++;try{Files.createDirectories(out);Files.write(file,log);}catch(java.io.IOException e){throw new RuntimeException(e);}}
     private void once(Runnable r){steps.add(()->{r.run();return true;});}
     private void ticks(int n){int[] left={n};steps.add(()->left[0]--<=0);}
 

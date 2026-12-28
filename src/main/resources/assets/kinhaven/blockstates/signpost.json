@@ -1,0 +1,1 @@
+{"variants":{"facing=north":{"model":"kinhaven:block/signpost"},"facing=east":{"model":"kinhaven:block/signpost","y":90},"facing=south":{"model":"kinhaven:block/signpost","y":180},"facing=west":{"model":"kinhaven:block/signpost","y":270}}}

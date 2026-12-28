@@ -1,5 +1,6 @@
 package kinhaven.build;
 
+import kinhaven.Tr;
 import kinhaven.core.CoreVillage;
 import kinhaven.room.Part;
 import kinhaven.room.RoomKeeper;
@@ -94,42 +95,42 @@ public final class Blueprints extends SavedData {
     }
     /** Not while somebody builds it. */
     public Said forget(ServerLevel l,CoreVillage v,int id){
-        Saved s=all.get(id);if(s==null||!s.owner.equals(v.owner))return new Said(false,"その家は、もう登録されていません。");if(Works.get(l).uses(PREFIX+id))return new Said(false,"「"+s.name+"」は建てている途中です。完成してから消すか、先に建てるのをやめてください。");
-        all.remove(id);made.remove(id);setDirty();Works.get(l).unstyle(STYLE+id);return new Said(true,"「"+s.name+"」の登録を消しました。建ててある家は、そのまま残ります。");
+        Saved s=all.get(id);if(s==null||!s.owner.equals(v.owner))return new Said(false,Tr.of("その家は、もう登録されていません。"));if(Works.get(l).uses(PREFIX+id))return new Said(false,Tr.of("「%s」は建てている途中です。完成してから消すか、先に建てるのをやめてください。",s.name));
+        all.remove(id);made.remove(id);setDirty();Works.get(l).unstyle(STYLE+id);return new Said(true,Tr.of("「%s」の登録を消しました。建ててある家は、そのまま残ります。",s.name));
     }
     /** Keeps what stands between two corners for the owner of this village. */
     public static Said keep(ServerLevel l,CoreVillage v,BlockPos a,BlockPos b,String wanted){
-        Found f=read(l,v,a,b);if(!f.why.isEmpty())return new Said(false,f.why);Blueprints n=get(l);if(n.of(v.owner).size()>=KEPT)return new Said(false,"登録できるのは"+KEPT+"軒までです。「建築」のページで、使わない家の登録を消してください。");
-        Design d=n.design(l,n.add(v.owner,n.name(v.owner,wanted),f));return new Said(true,"「"+d.label+"」を登録しました。"+Planner.about(d)+"村の画面 (N) の「建築」で「家の形」をこの家にすると、大工が同じ家を建てます。");
+        Found f=read(l,v,a,b);if(!f.why.isEmpty())return new Said(false,f.why);Blueprints n=get(l);if(n.of(v.owner).size()>=KEPT)return new Said(false,Tr.of("登録できるのは%s軒までです。「建築」で、使わない家の登録を消してください。",KEPT));
+        Design d=n.design(l,n.add(v.owner,n.name(v.owner,wanted),f));return new Said(true,Tr.of("「%s」を登録しました。%s村の画面 (N) の「建築」で「家の形」をこの家にすると、大工が同じ家を建てます。",d.label,Planner.about(d)));
     }
     /** A name which can be shown, and which no other house of this player has. */
     String name(UUID owner,String wanted){
         String s=wanted==null?"":wanted.replaceAll("[\\p{Cntrl}§]","").strip();if(s.isEmpty())s="自分の家";if(s.codePointCount(0,s.length())>NAME)s=s.substring(0,s.offsetByCodePoints(0,NAME));
-        String base=s;for(int i=2;;i++){String t=s;if(all.values().stream().noneMatch(x->x.owner.equals(owner)&&x.name.equals(t))&&!Design.STYLES.contains(t))return s;s=base+" "+i;}
+        String base=s;for(int i=2;;i++){String t=s;if(all.values().stream().noneMatch(x->x.owner.equals(owner)&&x.name.equals(t))&&!Design.STYLES.contains(Tr.of(t)))return s;s=base+" "+i;}
     }
 
     // ---- reading a house out of the world ----
     /** What stands between two corners, turned so that its way in is in the south. */
     public static Found read(ServerLevel l,CoreVillage v,BlockPos a,BlockPos b){
-        int x0=Math.min(a.getX(),b.getX()),z0=Math.min(a.getZ(),b.getZ()),x1=Math.max(a.getX(),b.getX()),z1=Math.max(a.getZ(),b.getZ());if(x1-x0>=SIDE+8||z1-z0>=SIDE+8)return Found.no("家の登録は"+SIDE+"×"+SIDE+"まで");
+        int x0=Math.min(a.getX(),b.getX()),z0=Math.min(a.getZ(),b.getZ()),x1=Math.max(a.getX(),b.getX()),z1=Math.max(a.getZ(),b.getZ());if(x1-x0>=SIDE+8||z1-z0>=SIDE+8)return Found.no(Tr.of("家の登録は%s×%sまで",SIDE,SIDE));
         int top=l.getMinY();for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)top=Math.max(top,l.getHeight(Heightmap.Types.WORLD_SURFACE,x,z)-1);
         List<BlockPos> beds=new ArrayList<>();for(BlockPos p:BlockPos.betweenClosed(x0,Math.max(l.getMinY(),v.core.getY()-40),z0,x1,top,z1)){BlockState s=l.getBlockState(p);if(s.getBlock() instanceof BedBlock&&s.getValue(BedBlock.PART)==BedPart.HEAD)beds.add(p.immutable());}
-        if(beds.isEmpty())return Found.no("家にするには、中にベッドが要ります");
+        if(beds.isEmpty())return Found.no(Tr.of("家にするには、中にベッドが要ります"));
         // Beds which residents could use: in a closed room with a door.
         Set<BlockPos> good=new HashSet<>(),cells=new HashSet<>(),doors=new HashSet<>();String no="";
         for(BlockPos p:beds){
             if(good.contains(p))continue;var r=RoomKeeper.look(l,p);if(!r.ok()){if(no.isEmpty())no=r.why();continue;}
-            for(BlockPos q:r.walls()){if(q.getX()<x0||q.getX()>x1||q.getZ()<z0||q.getZ()>z1)return Found.no("家が範囲からはみ出しています。外の壁まで囲んでください");BlockState s=l.getBlockState(q);if(Part.entrance(s)&&s.getValue(DoorBlock.HALF)==DoubleBlockHalf.LOWER)doors.add(q);}
+            for(BlockPos q:r.walls()){if(q.getX()<x0||q.getX()>x1||q.getZ()<z0||q.getZ()>z1)return Found.no(Tr.of("家が範囲からはみ出しています。外の壁まで囲んでください"));BlockState s=l.getBlockState(q);if(Part.entrance(s)&&s.getValue(DoorBlock.HALF)==DoubleBlockHalf.LOWER)doors.add(q);}
             good.addAll(r.beds());cells.addAll(r.cells());
         }
-        if(good.isEmpty())return Found.no("ベッドのある所が部屋になっていません。"+no);
+        if(good.isEmpty())return Found.no(Tr.of("ベッドのある所が部屋になっていません。%s",no));
         // From the doors of the bedrooms to the ground outside: the last door on this way is the way in, and there is the level of the ground.
         Walk out=new Walk(l,x0-3,z0-3,x1+3,z1+3);for(BlockPos d:doors)out.from(d);BlockPos front=null;Direction way=Direction.SOUTH;int ground=0;
         for(BlockPos p;(p=out.next())!=null;){
             if(cells.contains(p)||Part.entrance(l.getBlockState(p)))continue;boolean inside=p.getX()>=x0&&p.getX()<=x1&&p.getZ()>=z0&&p.getZ()<=z1;if(inside&&!(Sites.ground(l.getBlockState(p.below()))&&l.canSeeSky(p)))continue;
             ground=p.getY()-1;BlockPos q=p,o=p;while(!Part.entrance(l.getBlockState(q))){o=q;q=out.from.get(q);}front=q;way=Direction.getApproximateNearest(o.getX()-q.getX(),0,o.getZ()-q.getZ());break;
         }
-        if(front==null)return Found.no("外の地面から歩いて入れるドアが見つかりません");int low=ground;good.removeIf(p->p.getY()<=low);if(good.isEmpty())return Found.no("ベッドが地下にしかありません。登録できるのは、地面より上だけです");
+        if(front==null)return Found.no(Tr.of("外の地面から歩いて入れるドアが見つかりません"));int low=ground;good.removeIf(p->p.getY()<=low);if(good.isEmpty())return Found.no(Tr.of("ベッドが地下にしかありません。登録できるのは、地面より上だけです"));
         // What was built, without the ground and the trees.
         Set<BlockPos> trees=new HashSet<>();Map<BlockPos,BlockState> kept=new HashMap<>();Set<String> left=new HashSet<>();boolean beyond=false;
         for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
@@ -142,26 +143,26 @@ public final class Blueprints extends SavedData {
                 else if(s.is(Blocks.WATER)&&s.getFluidState().isSource()&&Direction.stream().filter(d->d!=Direction.UP).allMatch(d->l.getBlockState(p.relative(d)).isFaceSturdy(l,p.relative(d),d.getOpposite())||l.getBlockState(p.relative(d)).is(Blocks.FARMLAND)||l.getFluidState(p.relative(d)).isSource()))kept.put(p.below(ground),s);
             }
             for(int y=hill+1;y<=top;y++){
-                BlockPos p=new BlockPos(x,y,z);BlockState s=l.getBlockState(p);if(s.isAir()||trees.contains(p)||kept.containsKey(p.below(ground)))continue;if(soil(s)){left.add("土");continue;}
+                BlockPos p=new BlockPos(x,y,z);BlockState s=l.getBlockState(p);if(s.isAir()||trees.contains(p)||kept.containsKey(p.below(ground)))continue;if(soil(s)){left.add(Tr.of("土"));continue;}
                 // Bare rock beside the house.
                 if(y==ground&&Sites.ground(s)&&!cells.contains(p.above())&&Sites.wild(l.getBlockState(p.above())))continue;
                 if(s.is(BlockTags.LOGS)){var t=Sites.tree(l,p);if(t!=null){trees.addAll(t);continue;}}
-                BlockState k=clean(l,p,s);if(k==null){if(s.getBlock() instanceof LiquidBlock)left.add("水や溶岩");else if(!Sites.wild(s))left.add(s.getBlock().getName().getString());continue;}kept.put(p.below(ground),k);
+                BlockState k=clean(l,p,s);if(k==null){if(s.getBlock() instanceof LiquidBlock)left.add(Tr.of("水や溶岩"));else if(!Sites.wild(s))left.add(Tr.of(s.getBlock().getName()));continue;}kept.put(p.below(ground),k);
                 if(y>ground)for(Direction d:Direction.Plane.HORIZONTAL){BlockPos q=p.relative(d);if(q.getX()<x0||q.getX()>x1||q.getZ()<z0||q.getZ()>z1){BlockState n=l.getBlockState(q);beyond|=!Sites.wild(n)&&!n.is(BlockTags.LOGS)&&clean(l,q,n)!=null;}}
             }
         }
         // Branches which were met before the trunk.
         for(BlockPos p:trees)kept.remove(p.below(ground));
-        whole(kept);if(kept.size()>MOST)return Found.no("ブロックが多すぎます ("+kept.size()+"個)。登録できるのは"+MOST+"個までです");if(kept.keySet().stream().anyMatch(p->p.getY()>TALL))return Found.no("高すぎます。登録できるのは、高さ"+TALL+"までです");
+        whole(kept);if(kept.size()>MOST)return Found.no(Tr.of("ブロックが多すぎます (%s個)。登録できるのは%s個までです",kept.size(),MOST));if(kept.keySet().stream().anyMatch(p->p.getY()>TALL))return Found.no(Tr.of("高すぎます。登録できるのは、高さ%sまでです",TALL));
         Rotation turn=switch(way){case NORTH->Rotation.CLOCKWISE_180;case EAST->Rotation.CLOCKWISE_90;case WEST->Rotation.COUNTERCLOCKWISE_90;default->Rotation.NONE;};
         Map<BlockPos,BlockState> turned=new HashMap<>(),placed=new HashMap<>();int lx=Integer.MAX_VALUE,lz=Integer.MAX_VALUE,hx=Integer.MIN_VALUE,hz=Integer.MIN_VALUE;
         for(var e:kept.entrySet()){BlockPos p=e.getKey().rotate(turn);turned.put(p,e.getValue().rotate(turn));lx=Math.min(lx,p.getX());lz=Math.min(lz,p.getZ());hx=Math.max(hx,p.getX());hz=Math.max(hz,p.getZ());}
-        if(hx-lx>=SIDE||hz-lz>=SIDE)return Found.no("広すぎます。登録できるのは、"+SIDE+"×"+SIDE+"の家までです");for(var e:turned.entrySet())placed.put(e.getKey().offset(1-lx,0,1-lz),e.getValue());
+        if(hx-lx>=SIDE||hz-lz>=SIDE)return Found.no(Tr.of("広すぎます。登録できるのは、%s×%sの家までです",SIDE,SIDE));for(var e:turned.entrySet())placed.put(e.getKey().offset(1-lx,0,1-lz),e.getValue());
         // Which beds a resident can walk to.
         Walk in=new Walk(l,x0-3,z0-3,x1+3,z1+3);in.from(front);while(in.next()!=null){}
         long far=good.stream().filter(p->BlockPos.betweenClosedStream(p.offset(-2,-1,-2),p.offset(2,1,2)).noneMatch(q->in.from.containsKey(q)&&cells.contains(q))).count();int bad=beds.size()-good.size();List<String> note=new ArrayList<>();
-        if(far>0)note.add("ベッド"+far+"台は、はしごの先などにあり、住民が歩いて行けないかもしれません。");if(bad>0)note.add("ベッド"+bad+"台は、部屋の中にないか地下にあるので、使われません。");if(beyond)note.add("範囲のすぐ外にも、建物が続いています。");
-        if(!left.isEmpty())note.add("写さない物: "+String.join("、",left.stream().sorted().limit(5).toList())+(left.size()>5?"など":"")+"。");return new Found("",String.join("",note),good.size(),hx-lx+3,hz-lz+3,placed);
+        if(far>0)note.add(Tr.of("ベッド%s台は、はしごの先などにあり、住民が歩いて行けないかもしれません。",far));if(bad>0)note.add(Tr.of("ベッド%s台は、部屋の中にないか地下にあるので、使われません。",bad));if(beyond)note.add(Tr.of("範囲のすぐ外にも、建物が続いています。"));
+        if(!left.isEmpty())note.add(Tr.of("写さない物: %s%s。",Tr.list(left.stream().sorted().limit(5).toList()),left.size()>5?Tr.of("など"):""));return new Found("",String.join("",note),good.size(),hx-lx+3,hz-lz+3,placed);
     }
     /** Something which a player placed, and no plant. */
     private static boolean built(ServerLevel l,BlockPos p){BlockState s=l.getBlockState(p);return !s.isAir()&&!s.is(BlockTags.LOGS)&&!Sites.wild(s)&&clean(l,p,s)!=null;}

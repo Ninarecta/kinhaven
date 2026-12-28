@@ -65,10 +65,14 @@ public final class BuildProbe {
     @GameTest(maxTicks=200000) public void hall(GameTestHelper h){new HallOf(h).start();}
     @GameTest(maxTicks=200000) public void better(GameTestHelper h){new Better(h).start();}
     @GameTest(maxTicks=100000) public void known(GameTestHelper h){new Known(h).start();}
+    @GameTest(maxTicks=200000) public void next(GameTestHelper h){new Next(h).start();}
     @GameTest(maxTicks=60000) public void friends(GameTestHelper h){new Friends(h).start();}
     @GameTest(maxTicks=100000) public void watch(GameTestHelper h){new Watch(h).start();}
     @GameTest(maxTicks=300000) public void ports(GameTestHelper h){new Ports(h).start();}
     @GameTest(maxTicks=20000) public void moored(GameTestHelper h){new Moored(h).start();}
+    @GameTest(maxTicks=300000) public void site(GameTestHelper h){new Site(h).start();}
+    @GameTest(maxTicks=100000) public void wide(GameTestHelper h){new Wide(h).start();}
+    @GameTest(maxTicks=300000) public void sitehall(GameTestHelper h){new SiteHall(h).start();}
     @GameTest(maxTicks=60000) public void save(GameTestHelper h){new Save(h).start();}
     @GameTest(maxTicks=60000) public void resume(GameTestHelper h){new Resume(h).start();}
 
@@ -125,11 +129,11 @@ public final class BuildProbe {
                 RoomKeeper.get(level).recheckAll();});
             step("",3000,()->tick>400&&RoomKeeper.get(level).idle(),()->{
                 for(var e:at.entrySet()){Design d=e.getKey();for(BlockPos b:d.beds){var r=RoomKeeper.get(level).roomOfBed(e.getValue().offset(b));check(r!=null&&r.beds.size()==d.beds.size()&&r.doors>=1,d.label+"のベッド"+b.toShortString()+"は、"+(r==null?"部屋ではない ("+RoomKeeper.get(level).describe(village,true)+")":"ベッド"+r.beds.size()+"台、広さ"+r.volume()+"の部屋にある"));}}
-                Design st=Design.get(level,"store");check(village.stores().size()==14,"倉庫のチェスト4つと10個が登録された "+village.stores().size());check(RoomKeeper.get(level).describe(village,false).toString().contains("倉庫"),"倉庫も部屋になった");
+                Design st=Design.get(level,"store");check(village.stores().size()==14,"倉庫のチェスト4つと10個が登録された "+village.stores().size());check(kinhaven.Tr.ja(RoomKeeper.get(level).describe(village,false).toString()).contains("倉庫"),"倉庫も部屋になった");
                 // Neighbours are told only now: everything has to hold on by itself.
                 for(var e:at.entrySet())for(var q:e.getKey().pieces){BlockPos p=e.getValue().offset(q.at());BlockState s=level.getBlockState(p);if(!s.canSurvive(level,p))check(false,e.getKey().label+"の"+s+"は、そこに留まれない "+q.at());if(s.getBlock()!=q.state().getBlock()&&!q.state().is(Blocks.WHEAT)&&!q.state().is(Blocks.FARMLAND))check(false,"変わった "+q.at()+" "+s);}
                 check(true,"どの部品も、支えがある");
-                for(var e:at.entrySet())if(e.getKey().kind==Design.Kind.HOUSE){Design d=e.getKey();BlockPos o=e.getValue();long from=System.nanoTime();var x=Blueprints.read(level,village,o,o.offset(d.w-1,0,d.d-1));long ms=(System.nanoTime()-from)/1000000;Design c=x.why().isEmpty()?Blueprints.sketch(x):null;say("     "+d.label+" "+x.why()+x.note()+" 部品"+(c==null?0:c.pieces.size())+"/"+d.pieces.size()+" 材料 "+(c==null?"":java.util.Arrays.toString(c.cost)+c.extra)+" "+ms+"ms");check(c!=null&&c.beds.equals(d.beds)&&c.w==d.w&&c.d==d.d&&x.note().replace("ツタ","").isEmpty(),d.label+"は、建ててから読み取っても同じ家になる");}});
+                for(var e:at.entrySet())if(e.getKey().kind==Design.Kind.HOUSE){Design d=e.getKey();BlockPos o=e.getValue();long from=System.nanoTime();var x=Blueprints.read(level,village,o,o.offset(d.w-1,0,d.d-1));long ms=(System.nanoTime()-from)/1000000;Design c=x.why().isEmpty()?Blueprints.sketch(x):null;say("     "+d.label+" "+x.why()+x.note()+" 部品"+(c==null?0:c.pieces.size())+"/"+d.pieces.size()+" 材料 "+(c==null?"":java.util.Arrays.toString(c.cost)+c.extra)+" "+ms+"ms");check(c!=null&&c.beds.equals(d.beds)&&c.w==d.w&&c.d==d.d&&kinhaven.Tr.ja(x.note()).replace("ツタ","").isEmpty(),d.label+"は、建ててから読み取っても同じ家になる");}});
             hold(400);step("",10,()->true,()->{for(var e:at.entrySet())for(var q:e.getKey().pieces)if(level.getBlockState(e.getValue().offset(q.at())).getBlock()!=q.state().getBlock()&&!q.state().is(Blocks.WHEAT)&&!q.state().is(Blocks.FARMLAND))check(false,"時間がたつと変わった "+q.at()+" "+q.state());check(true,"しばらくしても、そのまま立っている");});begin();
         }
         void hold(int n){int[] k={0};step("",n+10,()->++k[0]>=n,()->{});}
@@ -150,7 +154,7 @@ public final class BuildProbe {
                 before=look();});
             step("空いているベッドに、新しい住民が来た",16000,()->people().size()==8,()->check(w.built[0]==0,"まだ何も建てていない"));
             step("ベッドが足りなくなると、家を建てたいと言う",3000,()->w.plan!=null,()->{plan=w.plan;first=plan.corner;Design d=plan.design(level);say("     "+Planner.progress(level,village));check(d.kind==Design.Kind.HOUSE&&!plan.allowed,"家の計画で、まだ許可していない");
-                check(player!=null&&Planner.progress(level,village).contains("建てたいそうです"),"画面に、場所と材料が出る");});
+                check(player!=null&&kinhaven.Tr.ja(Planner.progress(level,village)).contains("建てたいそうです"),"画面に、場所と材料が出る");});
             hold("",1500,()->{check(w.plan==plan&&!plan.ready&&board.used.isEmpty(),"許可するまで、土地も材料も使わない");same(before,lots);
                 check(Planner.decide(level,village,Planner.ELSEWHERE).done()&&!w.plan.corner.equals(first)&&!w.plan.allowed,"「別の場所」で、場所が変わる");
                 check(Planner.decide(level,village,Planner.REFUSE).done()&&w.plan==null,"「今はいらない」で、計画がなくなる");});
@@ -160,7 +164,7 @@ public final class BuildProbe {
                 var said=Planner.order(level,village,0);say("     "+said.text());check(said.done()&&w.plan.allowed,"「家を頼む」で、すぐに決まる");int[] o=lot(w.plan);check(o[0]>=a.getX()&&o[1]>=a.getZ()&&o[2]<=b.getX()&&o[3]<=b.getZ(),"場所は範囲の中");lots.add(o);plan=w.plan;
                 check(!Planner.order(level,village,1).done(),"2つ同時には頼めない");rule(Works.HELP,0);board.settlers().iterator().next().role=Role.BUILDER;});
             step("土地をならした",4000,()->plan.ready,()->{});
-            hold("",1500,()->{check(plan.have[0]==0&&plan.have[1]==0&&plan.done.isEmpty(),"原木と丸石がないうちは、何も建たない");String s=Planner.progress(level,village);say("     "+s);check(s.contains("材料待ち"),"足りない材料が画面に出る");
+            hold("",1500,()->{check(plan.have[0]==0&&plan.have[1]==0&&plan.done.isEmpty(),"原木と丸石がないうちは、何も建たない");String s=Planner.progress(level,village);say("     "+s);check(kinhaven.Tr.ja(s).contains("材料待ち"),"足りない材料が画面に出る");
                 store(Items.SPRUCE_LOG,16);store(Items.COBBLESTONE,32);});
             hold("",1200,()->{check(plan.have[0]==0&&plan.have[1]==0,"残すと決めた、原木16個と丸石32個は使わない ("+plan.have[0]+","+plan.have[1]+")");store(Items.SPRUCE_LOG,10);});
             step("10個だけ持って来た",3000,()->plan.have[0]>=10,()->{});
@@ -190,7 +194,7 @@ public final class BuildProbe {
             int[] c={0};step("",16100,()->++c[0]>=16000,()->{check(people().size()==8&&w.plan==null&&board.used.isEmpty(),"「止める」なら、ベッドが足りなくても何も建てない");same(before,List.of());rule(Works.MODE,Works.AUTO);since=tick;});
             step("自動で、畑が1つと家が2軒建った",45000,()->{if(tick%1000==0&&in(Items.BREAD)<200)store(Items.BREAD,100);return w.built[0]==2&&w.built[2]==1&&w.plan==null;},()->say("     "+(tick-since)+"tick、住民 "+people().size()+"人"));
             step("ベッドの分だけ、住民が増えた",50000,()->{if(tick%1000==0&&in(Items.BREAD)<200)store(Items.BREAD,100);return people().size()==14;},()->{});
-            int[] e={0};step("",7100,()->++e[0]>=7000,()->{check(w.built[0]==2&&w.built[2]==1&&w.plan==null,"決めた数より多くは建てない");String s=Planner.progress(level,village);say("     "+s);check(people().size()==14,"ベッド14台の分だけ、住民が増えた: "+people().size());check(s.contains("決めた数"),"待っている理由が出る");check(board.settlers().stream().filter(x->x.built>0).count()>=2,"大工を決めなくても、手の空いた人が建てる");check(people().stream().allMatch(r->r.bed()!=null),"みんなベッドがある");
+            int[] e={0};step("",7100,()->++e[0]>=7000,()->{check(w.built[0]==2&&w.built[2]==1&&w.plan==null,"決めた数より多くは建てない");String s=Planner.progress(level,village);say("     "+s);check(people().size()==14,"ベッド14台の分だけ、住民が増えた: "+people().size());check(kinhaven.Tr.ja(s).contains("決めた数"),"待っている理由が出る");check(board.settlers().stream().filter(x->x.built>0).count()>=2,"大工を決めなくても、手の空いた人が建てる");check(people().stream().allMatch(r->r.bed()!=null),"みんなベッドがある");
                 // A full warehouse asks for another one.
                 for(Container k:chests())for(int i=0;i<27;i++)if(k.getItem(i).isEmpty()&&i>1)k.setItem(i,new ItemStack(Items.DIRT));max=village.stores().size();});
             Works.Plan[] p={null};step("倉庫がいっぱいになると、倉庫を建てる",16000,()->{if(w.plan!=null)p[0]=w.plan;return w.built[1]==1;},()->{stands(p[0]);check(village.stores().size()==max+4,"新しいチェスト4つが、もう倉庫として登録されている");});begin();
@@ -205,7 +209,7 @@ public final class BuildProbe {
         ItemStack tool(int i){return life.body(folk().get(i).id).tool();}
         long tools(Item i){return chests().stream().mapToLong(c->{long n=0;for(int k=0;k<c.getContainerSize();k++)if(c.getItem(k).is(i))n++;return n;}).sum()+people().stream().filter(r->r.getMainHandItem().is(i)).count();}
         void start(){
-            found();step("",10,()->true,()->{rule(Works.MODE,Works.OFF);rule(Works.GUESTS,0);rule(Works.HELP,0);Role[] r={Role.SMITH,Role.FARMER,Role.WOOD,Role.MINER,Role.BUILDER,Role.ANY};for(int i=0;i<6;i++)folk().get(i).role=r[i];});hold("",300,()->{say("     "+life.smithy(village));check(life.smithy(village).contains("かまど"),"かまどがないと、そう言う");});
+            found();step("",10,()->true,()->{rule(Works.MODE,Works.OFF);rule(Works.GUESTS,0);rule(Works.HELP,0);Role[] r={Role.SMITH,Role.FARMER,Role.WOOD,Role.MINER,Role.BUILDER,Role.ANY};for(int i=0;i<6;i++)folk().get(i).role=r[i];});hold("",300,()->{say("     "+life.smithy(village));check(kinhaven.Tr.ja(life.smithy(village)).contains("かまど"),"かまどがないと、そう言う");});
             hold("",400,()->{check(board.crafted==0,"材料がなければ作らない");store(Items.OAK_LOG,64);});
             step("木の道具を作り、担当の4人が持った",12000,()->tool(1).is(Items.WOODEN_HOE)&&tool(2).is(Items.WOODEN_AXE)&&tool(3).is(Items.WOODEN_PICKAXE)&&tool(4).is(Items.WOODEN_AXE),()->{check(tool(0).isEmpty()||!tool(0).isEmpty(),"");});
             step("予備を1つずつ残した",6000,()->board.crafted==7&&board.jobOf(folk().get(0).id)==null&&tool(0).isEmpty(),()->{check(tools(Items.WOODEN_AXE)==3&&tools(Items.WOODEN_PICKAXE)==2&&tools(Items.WOODEN_HOE)==2,"斧3本、ツルハシ2本、クワ2本");});
@@ -264,7 +268,7 @@ public final class BuildProbe {
                 check(life.order(village,Items.LANTERN,0).done()&&board.orders.size()==8,"頼むのをやめた");life.spend(village,Items.LANTERN,3);for(int i=0;i<2;i++)board.settlers().stream().skip(i).findFirst().orElseThrow().fullness=60;check(life.favourites(village).done(),"好物を頼んだ");say("     "+board.orders);});
             hold("",1200,()->{check(has(Items.LANTERN)==0,"やめた物は、もう作らない");say("     一番長い計算 "+life.slowest/1000+"マイクロ秒  "+board.outcomes);check(board.outcomes.getOrDefault("MAKE.TARGET_LOST",0L)==0,"材料の取り合いは起きなかった");
                 // For a building nobody has to ask.
-                for(var k:List.copyOf(board.orders.keySet()))life.order(village,Goods.item(k),0);check(board.orders.isEmpty(),"全部やめた");w.built[0]=2;rule(Works.REAL,1);rule(Works.STYLE,Design.STYLES.indexOf("樫の小屋"));check(Planner.order(level,village,0).done()&&w.plan.real,"見た目どおりの家を頼んだ");plan=w.plan;});
+                for(var k:List.copyOf(board.orders.keySet()))life.order(village,Goods.item(k),0);check(board.orders.isEmpty(),"全部やめた");w.built[0]=2;rule(Works.REAL,1);rule(Works.STYLE,Design.STYLES.indexOf(kinhaven.Tr.of("樫の小屋")));check(Planner.order(level,village,0).done()&&w.plan.real,"見た目どおりの家を頼んだ");plan=w.plan;});
             hold("",300,()->{check(!life.makes(village,Items.BOOKSHELF)&&!life.makes(village,Items.DECORATED_POT),"材料がなければ、本棚も飾り壺も作れない");for(Item i:MATERIAL)given.put(i,(int)(in(i)+carried(i)+onGround(i)-board.made(i)));
                 for(var k:Bill.lacks(plan,plan.design(level),i->0,true)){Item i=k.item();if(i==Items.LANTERN){store(Items.RAW_IRON,k.need()*2);store(Items.COAL,8);}else if(i==Items.BOOKSHELF){store(Items.BOOK,k.need()*3);store(Items.OAK_LOG,k.need()*2);}else if(i==Items.DECORATED_POT)store(Items.CLAY_BALL,k.need()*4);else store(i,k.need());}store(Items.OAK_LOG,4);store(Items.COAL,8);});
             hold("",120,()->{say("     "+life.lacks(village).stream().filter(k->k.lack()>0).toList());check(life.makes(village,Items.LANTERN)&&life.makes(village,Items.BOOKSHELF)&&life.makes(village,Items.DECORATED_POT),"材料があれば、村で作れると分かる");});
@@ -322,14 +326,14 @@ public final class BuildProbe {
         void start(){
             found();
             step("",10,()->true,()->{
-                rule(Works.MODE,Works.OFF);rule(Works.LOGS,0);rule(Works.STONES,0);rule(Works.GUESTS,0);check(why(10,8,14,12).contains("ベッド"),"ベッドのない所は、理由を言って断る");house();
-                check(why(0,0,7,6).contains("はみ出"),"途中で切れた範囲は断る");put(6,4,3,Blocks.AIR);check(why(-1,-1,9,7).contains("屋根"),"屋根に穴があると断る");put(6,4,3,Blocks.OAK_SLAB.defaultBlockState().setValue(net.minecraft.world.level.block.SlabBlock.TYPE,net.minecraft.world.level.block.state.properties.SlabType.DOUBLE));put(6,3,3,Blocks.LANTERN.defaultBlockState().setValue(net.minecraft.world.level.block.LanternBlock.HANGING,true));
+                rule(Works.MODE,Works.OFF);rule(Works.LOGS,0);rule(Works.STONES,0);rule(Works.GUESTS,0);check(kinhaven.Tr.ja(why(10,8,14,12)).contains("ベッド"),"ベッドのない所は、理由を言って断る");house();
+                check(kinhaven.Tr.ja(why(0,0,7,6)).contains("はみ出"),"途中で切れた範囲は断る");put(6,4,3,Blocks.AIR);check(kinhaven.Tr.ja(why(-1,-1,9,7)).contains("屋根"),"屋根に穴があると断る");put(6,4,3,Blocks.OAK_SLAB.defaultBlockState().setValue(net.minecraft.world.level.block.SlabBlock.TYPE,net.minecraft.world.level.block.state.properties.SlabType.DOUBLE));put(6,3,3,Blocks.LANTERN.defaultBlockState().setValue(net.minecraft.world.level.block.LanternBlock.HANGING,true));
                 found=Blueprints.read(level,village,o.offset(-4,0,-3),o.offset(12,0,10));say("     "+found.why()+found.note()+" "+found.w()+"×"+found.d());check(found.why().isEmpty()&&found.beds()==2&&found.w()==9&&found.d()==11&&found.note().isEmpty(),"広めに囲んでも、家だけを読み取る");
                 // A path in front of the door, a hill behind, and a bed which only a ladder leads to.
                 for(int x=-4;x<0;x++)put(x,0,3,Blocks.DIRT_PATH);for(int x=-4;x<=12;x++)for(int y=1;y<=3;y++)put(x,y,-2,y==3?Blocks.GRASS_BLOCK:Blocks.STONE);var hill=Blueprints.read(level,village,o.offset(-4,0,-3),o.offset(12,0,10));check(hill.why().isEmpty()&&hill.note().isEmpty()&&hill.blocks().equals(found.blocks()),"道と丘は、家に入らない "+hill.why()+hill.note());
                 for(int x=5;x<8;x++)for(int z=1;z<6;z++)for(int y=1;y<=6;y++)if(y>4||y==4&&x==5&&z==3)put(x,y,z,Blocks.AIR);for(int x=4;x<9;x++)for(int z=0;z<7;z++)for(int y=5;y<=7;y++)if(y==7||x==4||x==8||z==0||z==6)put(x,y,z,Blocks.OAK_PLANKS);for(int y=1;y<=4;y++)put(5,y,3,Blocks.AIR);
                 put(4,1,4,Blocks.OAK_PLANKS);for(int y=1;y<=4;y++)put(5,y,4,y==4?Blocks.AIR.defaultBlockState():Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING,net.minecraft.core.Direction.EAST));put(5,4,4,Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING,net.minecraft.core.Direction.EAST));BlockState up=Blocks.BED.red().defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,net.minecraft.core.Direction.EAST);put(6,5,1,up);put(7,5,1,up.setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
-                var loft=Blueprints.read(level,village,o.offset(-1,0,-1),o.offset(9,0,7));say("     "+loft.why()+loft.note()+" ベッド"+loft.beds());check(loft.why().isEmpty()&&loft.beds()==3&&loft.note().contains("ベッド1台")&&loft.note().contains("はしご"),"はしごの先のベッドは、使えないかもしれないと知らせる");house();
+                var loft=Blueprints.read(level,village,o.offset(-1,0,-1),o.offset(9,0,7));say("     "+loft.why()+loft.note()+" ベッド"+loft.beds());check(loft.why().isEmpty()&&loft.beds()==3&&kinhaven.Tr.ja(loft.note()).contains("ベッド1台")&&kinhaven.Tr.ja(loft.note()).contains("はしご"),"はしごの先のベッドは、使えないかもしれないと知らせる");house();
                 d=Blueprints.sketch(found);say("     材料 "+java.util.Arrays.toString(d.cost)+" "+d.extra);
                 BlockPos door=null;for(var q:d.pieces)if(q.state().getBlock() instanceof net.minecraft.world.level.block.DoorBlock&&(door==null||q.at().getZ()>door.getZ()))door=q.at();check(door!=null&&door.getZ()==d.d-2&&found.blocks().get(door).getValue(net.minecraft.world.level.block.DoorBlock.FACING)==net.minecraft.core.Direction.NORTH,"入口が南に向く "+door);
                 check(d.beds.size()==2&&d.chests.size()==1&&found.blocks().values().stream().noneMatch(s->s.is(Blocks.GRASS_BLOCK)||s.is(BlockTags.LEAVES)),"ベッド2台と箱1つ。草と木は入らない");
@@ -337,16 +341,16 @@ public final class BuildProbe {
                 int planks=0;for(BlockState s:found.blocks().values())if(s.is(Blocks.OAK_PLANKS))planks++;logs=(12*8+planks*2+63*2+2*4+2*8+16+7)/8;stones=(63*2+2+16+1)/2;check(d.cost[0]==logs&&d.cost[1]==stones&&d.cost[2]==0,"原木"+logs+"個と丸石"+stones+"個");check(d.extra.equals(Map.of(Items.LANTERN,2,Items.GOLD_BLOCK,1)),"ランタン2個と金ブロック1個は、その物が要る");click(o.offset(-1,0,-1));});
             step("",30,()->tick-since>12,()->click(o.offset(9,0,7)));
             step("",30,()->tick-since>12,()->{
-                var x=pick(0,"");say("     "+x.house()+" | "+x.houseWhy());check(x.houseWhy().isEmpty()&&x.house().contains("ベッド2台")&&x.house().contains("原木"+logs+"個"),"縄の画面に、ベッドと材料が出る");x=pick(4,"わが家");check(x.over(),"登録した: "+x.answer());check(pick(4,"わが家")==null,"続けて押しても、二重には登録しない");
+                var x=pick(0,"");say("     "+x.house()+" | "+x.houseWhy());check(x.houseWhy().isEmpty()&&kinhaven.Tr.ja(x.house()).contains("ベッド2台")&&kinhaven.Tr.ja(x.house()).contains("原木"+logs+"個"),"縄の画面に、ベッドと材料が出る");x=pick(4,"わが家");check(x.over(),"登録した: "+x.answer());check(pick(4,"わが家")==null,"続けて押しても、二重には登録しない");
                 var n=Blueprints.get(level);int id=n.of(village.owner).getFirst();check(n.of(village.owner).size()==1&&Blueprints.load(n.save()).save().equals(n.save()),"保存して読み直しても同じ");Design a=Blueprints.load(n.save()).design(level,id);d=n.design(level,id);check(a.pieces.equals(d.pieces)&&a.beds.equals(d.beds)&&a.cost[0]==logs,"読み直した家も、部品の順番まで同じ");
-                check(Blueprints.keep(level,village,o.offset(-1,0,-1),o.offset(9,0,7),"わが家").done()&&Planner.growth(level,village).houses().get(1).name().equals("わが家 2"),"同じ名前には番号が付く");check(n.forget(level,village,id+1).done()&&n.of(village.owner).size()==1,"2つ目の登録を消した");
-                int[] r=w.rules.clone();r[Works.STYLE]=999;check(!Planner.rules(level,village,r).done(),"登録のない家は選べない");r[Works.STYLE]=Blueprints.STYLE+id;var s=Planner.rules(level,village,r);say("     "+s.text());check(s.done()&&s.text().contains("2個"),"選ぶと、材料が出る");check(Works.load(Works.get(level).save()).of(village.id).rule(Works.STYLE)==Blueprints.STYLE+id,"選んだ家は保存される");
+                check(Blueprints.keep(level,village,o.offset(-1,0,-1),o.offset(9,0,7),"わが家").done()&&kinhaven.Tr.ja(Planner.growth(level,village).houses().get(1).name()).equals("わが家 2"),"同じ名前には番号が付く");check(n.forget(level,village,id+1).done()&&n.of(village.owner).size()==1,"2つ目の登録を消した");
+                int[] r=w.rules.clone();r[Works.STYLE]=999;check(!Planner.rules(level,village,r).done(),"登録のない家は選べない");r[Works.STYLE]=Blueprints.STYLE+id;var s=Planner.rules(level,village,r);say("     "+s.text());check(s.done()&&kinhaven.Tr.ja(s.text()).contains("2個"),"選ぶと、材料が出る");check(Works.load(Works.get(level).save()).of(village.id).rule(Works.STYLE)==Blueprints.STYLE+id,"選んだ家は保存される");
                 s=Planner.order(level,village,0);check(s.done()&&w.plan.design(level)==d,"「家を頼む」で、この家になる: "+s.text());plan=w.plan;check(!n.forget(level,village,id).done(),"建てる予定の間は、登録を消せない");
                 store(Items.OAK_LOG,(int)logs+20);store(Items.COBBLESTONE,(int)stones+20);});
             // Given up half way: what comes back and what stands are together what was brought.
             step("途中まで建てた",14000,()->plan.done.cardinality()>150,()->{int[] rest=plan.rest(d);long out=board.used.get(Goods.key(Items.OAK_LOG)),stone=board.used.get(Goods.key(Items.COBBLESTONE));check(rest[0]>=0&&rest[1]>=0,"持って来た分より多くは建てていない");var s=Planner.decide(level,village,Planner.REFUSE);say("     "+s.text());check(board.used.get(Goods.key(Items.OAK_LOG))==out-rest[0]/8&&board.used.get(Goods.key(Items.COBBLESTONE))==stone-rest[1]/2,"やめると、使っていない分だけが戻る");for(BlockPos p:BlockPos.betweenClosed(plan.corner,plan.corner.offset(d.w-1,12,d.d-1)))level.setBlock(p,(p.getY()==plan.corner.getY()?Blocks.GRASS_BLOCK:Blocks.AIR).defaultBlockState(),2);});
             step("",300,()->board.jobs().stream().noneMatch(j->j.kind==kinhaven.work.Job.Kind.BUILD),()->{logs=all(Items.OAK_LOG);stones=all(Items.COBBLESTONE);store(Items.OAK_LOG,d.cost[0]);store(Items.COBBLESTONE,d.cost[1]);logs+=d.cost[0];stones+=d.cost[1];check(Planner.order(level,village,0).done(),"もう一度頼んだ");plan=w.plan;});
-            step("ない物だけを残して建った",20000,()->plan.done.cardinality()==d.pieces.size()-3,()->{String s=Planner.progress(level,village);say("     "+s);check(s.contains("材料待ち")&&s.contains("2個")&&s.contains("1個"),"足りない物が画面に出る");store(Items.LANTERN,3);store(Items.GOLD_BLOCK,1);});
+            step("ない物だけを残して建った",20000,()->plan.done.cardinality()==d.pieces.size()-3,()->{String s=Planner.progress(level,village);say("     "+s);check(kinhaven.Tr.ja(s).contains("材料待ち")&&kinhaven.Tr.ja(s).contains("2個")&&kinhaven.Tr.ja(s).contains("1個"),"足りない物が画面に出る");store(Items.LANTERN,3);store(Items.GOLD_BLOCK,1);});
             step("家が完成した",6000,()->w.plan==null,()->{
                 stands(plan);check(logs-all(Items.OAK_LOG)==d.cost[0]&&stones-all(Items.COBBLESTONE)==d.cost[1],"使ったのは、原木"+d.cost[0]+"個と丸石"+d.cost[1]+"個だけ");check(in(Items.LANTERN)==1&&in(Items.GOLD_BLOCK)==0,"ランタンは2個、金ブロックは1個だけ減った");
                 check(((Container)level.getBlockEntity(plan.corner.offset(d.chests.getFirst()))).isEmpty()&&((Container)level.getBlockEntity(o.offset(2,1,1))).getItem(0).getCount()==64,"箱の中身は写らず、元の箱もそのまま");check(village.stores().values().stream().noneMatch(x->x.pos.equals(plan.corner.offset(d.chests.getFirst()))),"家の箱は、倉庫にならない");});
@@ -361,8 +365,8 @@ public final class BuildProbe {
         void start(){
             found();Design[] d={null};BlockPos[] at={null};
             step("",10,()->true,()->{
-                rule(Works.MODE,Works.OFF);rule(Works.LOGS,0);rule(Works.STONES,0);rule(Works.GUESTS,0);rule(Works.STYLE,Design.STYLES.indexOf("高床の家"));
-                var g=Planner.order(level,village,0);say("     "+g.text());check(g.done()&&w.plan!=null,"「高床の家」を頼める");d[0]=w.plan.design(level);at[0]=w.plan.corner;say("     "+Planner.about(d[0]));check(d[0].label.equals("高床の家")&&d[0].beds.size()==8&&d[0].extra.getOrDefault(Items.WHEAT_SEEDS,0)==72,"ベッド8台、種72個");
+                rule(Works.MODE,Works.OFF);rule(Works.LOGS,0);rule(Works.STONES,0);rule(Works.GUESTS,0);rule(Works.STYLE,Design.STYLES.indexOf(kinhaven.Tr.of("高床の家")));
+                var g=Planner.order(level,village,0);say("     "+g.text());check(g.done()&&w.plan!=null,"「高床の家」を頼める");d[0]=w.plan.design(level);at[0]=w.plan.corner;say("     "+Planner.about(d[0]));check(kinhaven.Tr.ja(d[0].label).equals("高床の家")&&d[0].beds.size()==8&&d[0].extra.getOrDefault(Items.WHEAT_SEEDS,0)==72,"ベッド8台、種72個");
                 store(Items.OAK_LOG,512);store(Items.COBBLESTONE,512);d[0].extra.forEach((i,n)->store(i,n));});
             step("家と畑が建った",50000,()->w.plan==null,()->{
                 say("     "+(tick-since)+"tick");var x=Blueprints.read(level,village,at[0].offset(-1,0,-1),at[0].offset(d[0].w,0,d[0].d));say("     "+x.why()+" | "+x.note()+" "+x.w()+"×"+x.d()+" 耕地"+count(x,Blocks.FARMLAND)+" 小麦"+count(x,Blocks.WHEAT)+" 水"+count(x,Blocks.WATER));
@@ -372,7 +376,7 @@ public final class BuildProbe {
             List<BlockPos> ripe=new ArrayList<>();
             step("",20,()->true,()->{for(BlockPos p:BlockPos.betweenClosed(at[0],at[0].offset(d[0].w,2,d[0].d)))if(level.getBlockState(p).is(Blocks.WHEAT)&&ripe.size()<20){ripe.add(p.immutable());level.setBlock(p,Blocks.WHEAT.defaultBlockState().setValue(net.minecraft.world.level.block.CropBlock.AGE,7),3);}check(ripe.size()==20,"家の下の小麦を20本実らせた");});
             step("家の下の小麦を、住民が収穫して植え直した",12000,()->ripe.stream().allMatch(p->level.getBlockState(p).is(Blocks.WHEAT)&&level.getBlockState(p).getValue(net.minecraft.world.level.block.CropBlock.AGE)<7),()->say("     "+(tick-since)+"tick"));
-            step("ベッドが使える",3000,()->RoomKeeper.get(level).idle(),()->{var q=RoomKeeper.get(level).describe(village,true);q.forEach(t->say("     "+t));check(q.stream().anyMatch(t->t.contains("寝室 #")&&t.contains("ベッド 8台")),"寝室になった");});begin();
+            step("ベッドが使える",3000,()->RoomKeeper.get(level).idle(),()->{var q=RoomKeeper.get(level).describe(village,true);q.forEach(t->say("     "+t));check(q.stream().anyMatch(t->kinhaven.Tr.ja(t).contains("寝室 #")&&kinhaven.Tr.ja(t).contains("ベッド 8台")),"寝室になった");});begin();
         }
     }
     /** The other large houses, one after the other, each on an empty lot. */
@@ -394,13 +398,13 @@ public final class BuildProbe {
                 var tag=Works.get(level).save();var one=tag.getListOrEmpty("villages").getCompoundOrEmpty(0);one.putIntArray("rules",java.util.Arrays.copyOf(one.getIntArray("rules").orElseThrow(),11));check(Works.load(tag).of(one.getIntOr("id",0)).rule(Works.REAL)==0,"前の版で保存した村は、今までの決まりのまま");
                 for(Design d:Design.all(level)){var l=Bill.lacks(null,d,i->0,true);say("     "+d.label+": "+String.join(" ",l.stream().map(k->Goods.key(k.item()).replace("minecraft:","")+"="+k.need()).toList()));check(!l.isEmpty()&&l.stream().allMatch(k->k.need()>0&&k.lack()==k.need()&&k.item()!=Items.AIR),d.label+"の材料を数えた");}
                 rule(Works.MODE,Works.OFF);rule(Works.LOGS,0);rule(Works.STONES,0);rule(Works.GUESTS,0);rule(Works.HELP,0);check(Planner.order(level,village,0).done()&&!w.plan.real,"最初の2軒は、少ない材料で建てる");check(Planner.decide(level,village,Planner.REFUSE).done(),"やめた");
-                w.built[0]=2;rule(Works.STYLE,Design.STYLES.indexOf("石の塔の家"));check(Planner.order(level,village,0).done()&&w.plan.real,"3軒目からは、見た目どおりの材料");plan=w.plan;clear();});
-            hold("",1500,()->{check(plan.ready&&plan.done.isEmpty()&&plan.paid.isEmpty(),"材料がないうちは、何も建たない");String s=Planner.progress(level,village);say("     "+s);check(s.contains("材料待ち"),"足りない材料が出る");
+                w.built[0]=2;rule(Works.STYLE,Design.STYLES.indexOf(kinhaven.Tr.of("石の塔の家")));check(Planner.order(level,village,0).done()&&w.plan.real,"3軒目からは、見た目どおりの材料");plan=w.plan;clear();});
+            hold("",1500,()->{check(plan.ready&&plan.done.isEmpty()&&plan.paid.isEmpty(),"材料がないうちは、何も建たない");String s=Planner.progress(level,village);say("     "+s);check(kinhaven.Tr.ja(s).contains("材料待ち"),"足りない材料が出る");
                 var g=Planner.growth(level,village);for(var n:g.needs())say("     "+n);check(!g.needs().isEmpty()&&g.needs().stream().allMatch(n->n.lack()==n.need()),"材料の一覧に、全部が足りないと出る");check(g.needs().stream().filter(n->n.lack()>0).allMatch(n->n.price()>0),"どの材料も、近くの村で買える");
-                Item any=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(g.needs().getFirst().item()));var no=Planner.buy(level,village,any);say("     "+no.text());check(!no.done()&&no.text().contains("残高"),"お金がなければ、買いに行けない理由を言う");
+                Item any=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(g.needs().getFirst().item()));var no=Planner.buy(level,village,any);say("     "+no.text());check(!no.done()&&kinhaven.Tr.ja(no.text()).contains("残高"),"お金がなければ、買いに行けない理由を言う");
                 bring(.5);say("     "+Planner.progress(level,village));});
-            hold("",6000,()->{int n=plan.done.cardinality();check(n>0&&n<plan.design(level).pieces.size(),"材料の分だけ建った "+n+"/"+plan.design(level).pieces.size());String s=life.masonry(village);say("     "+s);check(s.contains("かまど"),"かまどがないと、そう言う");kept=n;
-                check(board.settlers().stream().noneMatch(x->life.doing(x.id).contains("焼いて")),"かまどなしでは焼かない");BlockPos t=null;for(BlockPos p:BlockPos.betweenClosed(f.offset(-45,-3,-45),f.offset(45,9,45)))if(level.getBlockState(p).is(Blocks.CRAFTING_TABLE)&&village.stores().values().stream().anyMatch(x->x.pos.closerThan(p,7)))t=p.immutable();check(t!=null,"作業台がある");for(BlockPos p:List.of(t.south(),t.south(2),t.east()))if(level.getBlockState(p).isAir()){level.setBlock(p,Blocks.FURNACE.defaultBlockState(),3);break;}
+            hold("",6000,()->{int n=plan.done.cardinality();check(n>0&&n<plan.design(level).pieces.size(),"材料の分だけ建った "+n+"/"+plan.design(level).pieces.size());String s=life.masonry(village);say("     "+s);check(kinhaven.Tr.ja(s).contains("かまど"),"かまどがないと、そう言う");kept=n;
+                check(board.settlers().stream().noneMatch(x->kinhaven.Tr.ja(life.doing(x.id)).contains("焼いて")),"かまどなしでは焼かない");BlockPos t=null;for(BlockPos p:BlockPos.betweenClosed(f.offset(-45,-3,-45),f.offset(45,9,45)))if(level.getBlockState(p).is(Blocks.CRAFTING_TABLE)&&village.stores().values().stream().anyMatch(x->x.pos.closerThan(p,7)))t=p.immutable();check(t!=null,"作業台がある");for(BlockPos p:List.of(t.south(),t.south(2),t.east()))if(level.getBlockState(p).isAir()){level.setBlock(p,Blocks.FURNACE.defaultBlockState(),3);break;}
                 board.settlers().iterator().next().role=Role.MASON;var tag=Works.get(level).save();check(Works.load(tag).save().equals(tag),"途中の記録は、保存して読み直しても同じ");});
             step("石工が石を焼いた",6000,()->board.produced.getOrDefault("minecraft:stone",0L)>0,()->{check(board.outcomes.getOrDefault("CRAFT.DONE",0L)>0,"石 "+board.produced.get("minecraft:stone")+"個");});
             hold("",6000,()->{check(plan.done.cardinality()>kept,"続きが建った "+plan.done.cardinality());
@@ -409,7 +413,7 @@ public final class BuildProbe {
             step("石の塔の家が建った",40000,()->{if(tick%2000==0)say("     "+tick+" "+Planner.progress(level,village));return w.plan==null;},()->{stands(plan);say("     運んだ物 "+brought+" 使った物 "+board.used+" 焼いた物 "+board.produced);
                 for(var k:Bill.lacks(null,plan.design(level),i->0,true)){Item i=k.item();long used=board.used.getOrDefault(Goods.key(i),0L)-(i==Items.COBBLESTONE?board.produced.getOrDefault("minecraft:stone",0L):i==Items.COAL?board.outcomes.get("CRAFT.DONE"):0);check(used>=k.need()&&used<=k.need()+2,Goods.key(i)+": 要る数 "+k.need()+"、使った数 "+used);}
                 // Bought, with one press.
-                clear();rule(Works.STYLE,Design.STYLES.indexOf("樫の小屋")<0?0:Design.STYLES.indexOf("樫の小屋"));check(Planner.order(level,village,0).done(),"次の家を頼んだ");plan=w.plan;kinhaven.trade.TradeState.get(level).pay(village.id,100000);});
+                clear();rule(Works.STYLE,Design.STYLES.indexOf(kinhaven.Tr.of("樫の小屋"))<0?0:Design.STYLES.indexOf(kinhaven.Tr.of("樫の小屋")));check(Planner.order(level,village,0).done(),"次の家を頼んだ");plan=w.plan;kinhaven.trade.TradeState.get(level).pay(village.id,100000);});
             hold("",40,()->{var k=Planner.growth(level,village).needs().getFirst();var said=Planner.buy(level,village,net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(k.item())));say("     "+k+" "+said.text());check(said.done(),"「買いに行く」で、隊商が出た");});
             hold("",30,()->{var n=Planner.growth(level,village).needs().getFirst();check(Planner.growth(level,village).needs().stream().anyMatch(x->x.coming()>0),"買いに行っている数が出る: "+n);
                 check(Planner.decide(level,village,Planner.REFUSE).done(),"やめた");store(Items.BIRCH_LOG,256);rule(Works.TREES,1);check(Planner.order(level,village,0).done(),"ある木に変えて頼んだ");plan=w.plan;var own=Bill.lacks(plan,plan.design(level),i->0,true);say("     "+own);check(own.stream().noneMatch(x->Goods.key(x.item()).contains("oak")||Goods.key(x.item()).contains("spruce"))&&own.stream().anyMatch(x->x.item()==Items.BIRCH_LOG),"シラカバだけに変わった");bring(1);});
@@ -438,6 +442,93 @@ public final class BuildProbe {
             if(d.kind==Design.Kind.STORE)for(BlockPos c:d.chests)if(CoreVillages.get(level).ownerOfStore(o.offset(c))==null)Warehouses.get(level).toggle(o.offset(c),village.owner,true);return o;
         }
         void learn(Study s){w.study=s;w.studied.put(s.name(),0);Halls.work(level,village,s.days*Study.DAY-1);check(w.study==s&&!Halls.knows(level,village.id,s),s.label+"は、あと少しではまだ終わらない");Halls.work(level,village,1);check(w.study==null&&Halls.knows(level,village.id,s),s.label+"の研究が終わった");}
+    }
+    /** Buildings where the player has set them, and with their way in on any side. */
+    abstract static class Sited extends Halled {
+        Sited(GameTestHelper h){super(h);}
+        kinhaven.build.PlotPayloads.Aim aim(String id,int turn,BlockPos at,int lift,PlanItem i,boolean go){return new kinhaven.build.PlotPayloads.Aim(1,village.id,id,turn,at,lift,i!=null,false,go);}
+        kinhaven.build.PlotPayloads.View look(String id,int turn,BlockPos at,int lift,PlanItem i){return kinhaven.build.Plots.look(level,player,village,i,aim(id,turn,at,lift,i,false));}
+        /** The nearest place to this one where it may stand. */
+        BlockPos find(String id,int turn,BlockPos near,PlanItem i){for(int r=0;r<40;r+=2)for(int x=-r;x<=r;x+=2)for(int z=-r;z<=r;z+=2)if(Math.max(Math.abs(x),Math.abs(z))==r&&look(id,turn,near.offset(x,0,z),0,i).state()==0)return near.offset(x,0,z);throw new IllegalStateException("No place for "+id);}
+        void refused(kinhaven.build.PlotPayloads.View v,String why,String text){check(v.state()==2&&kinhaven.Tr.ja(v.why()).contains(why),text+": "+kinhaven.Tr.ja(v.why())+" 赤い所 "+v.cells().length/2);}
+        Works.Plan set(String id,int turn,BlockPos near,PlanItem i){
+            BlockPos at=find(id,turn,near,i);var was=new ArrayList<>(w.plans());var seen=look(id,turn,at,0,i);if(i!=null)player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new ItemStack(i));var v=kinhaven.build.Plots.aim(player,aim(id,turn,at,0,i,true));
+            check(v!=null&&v.over()&&w.plans().size()==was.size()+1,"決めた場所に頼めた: "+(v==null?"":kinhaven.Tr.ja(v.why())));Works.Plan p=w.plans().stream().filter(x->!was.contains(x)).findFirst().orElseThrow();check(p.corner.equals(seen.corner())&&p.chosen&&p.allowed&&Design.turn(p.design)==turn&&Design.base(p.design).equals(id),"見せた形のとおり: "+p.design+" "+p.corner.subtract(f).toShortString());return p;
+        }
+        /** From in front of the way in to every bed and chest. */
+        void reach(Works.Plan p){
+            Design d=p.design(level);Resident r=people().getFirst();var was=r.position();BlockPos in=p.corner.offset(d.door());r.setPos(in.getX()+.5,in.getY()+1,in.getZ()+.5);r.setOnGround(true);for(BlockPos b:d.kind==Design.Kind.STORE?d.chests:d.beds)check(life.body(r.getUUID()).canReach(p.corner.offset(b)),d.id+"の"+b.toShortString()+"まで、入口から歩いて行ける");r.setPos(was);
+        }
+    }
+    static final class Site extends Sited {
+        Site(GameTestHelper h){super(h);}
+        @Override String name(){return "site";}
+        final List<Works.Plan> all=new ArrayList<>();Works.Plan house,store;
+        void start(){
+            found();step("",10,()->true,()->{
+                quiet();for(Design d:Design.all(level))if(d.sea()==null)for(int i=0;i<4;i++){
+                    Design t=Design.get(level,Design.named(d.id,i));check(t.turn==i&&t.pieces.size()==d.pieces.size()&&t.fixed==d.fixed&&java.util.Arrays.equals(t.cost,d.cost)&&t.w==(i%2==0?d.w:d.d)&&t.beds.size()==d.beds.size()&&t.chests.size()==d.chests.size(),t.id+"は、向きだけが違う");
+                    Set<BlockPos> beds=new HashSet<>();for(BlockPos b:d.beds)beds.add(t.at(b));check(beds.equals(new HashSet<>(t.beds)),"");for(var q:d.pieces){int k=t.piece(t.at(q.at()));check(k>=0&&t.pieces.get(k).state().getBlock()==q.state().getBlock(),"");}
+                    BlockPos o=t.door();check(t.front()==net.minecraft.core.Direction.SOUTH?o.getZ()==t.d:t.front()==net.minecraft.core.Direction.WEST?o.getX()==-1:t.front()==net.minecraft.core.Direction.NORTH?o.getZ()==-1:o.getX()==t.w,t.id+"の入口は"+t.front()+"側");if(t.up(level)!=null)check(t.up(level).turn==i&&t.up(level).better(),"");
+                }
+                // Where it may not stand.
+                refused(look("store",1,core,0,null),"村コア","村コアの上");refused(look("store",1,f.offset(46,0,0),0,null),"はみ出し","村の端");BlockPos at=find("store",1,f.offset(-10,0,-25),null);
+                BlockPos mark=at.offset(2,1,2);level.setBlock(mark,Blocks.COBBLESTONE.defaultBlockState(),3);var v=look("store",1,at,0,null);refused(v,"だれかが置いた","人が置いた石");check(v.cells().length==2&&v.corner().offset(v.cells()[0],0,v.cells()[1]).atY(0).equals(mark.atY(0)),"赤くなるのは、石の所だけ");level.setBlock(mark,Blocks.AIR.defaultBlockState(),3);
+                check(look("store",1,at,0,null).state()==0,"石をどけると、置ける");refused(look("store",1,at,5,null),"段差","高く上げすぎ");check(look("store",1,at,1,null).state()==0&&look("store",1,at,1,null).corner().getY()==look("store",1,at,0,null).corner().getY()+1,"1ブロック上げられる");
+                level.setBlock(at.offset(0,1,0),Blocks.AIR.defaultBlockState(),3);var stranger=helper.makeMockServerPlayerInLevel();stranger.setPos(core.getX(),core.getY(),core.getZ());check(kinhaven.build.Plots.look(level,stranger,village,null,aim("store",1,at,0,null,false)).state()==2,"他人は置けない");
+                check(kinhaven.build.Plots.look(level,player,village,null,aim("hall",0,at,0,null,false)).state()==2&&kinhaven.build.Plots.look(level,player,village,null,aim("own:99",0,at,0,null,false)).state()==2,"設計図の要る建物や、ない家は頼めない");check(kinhaven.build.Plots.aim(player,aim("cart_shed",0,at,0,PlanItem.CART,true)).state()==2&&w.plan==null,"設計図を持っていないと、頼めない");
+                for(int i=0;i<2;i++){store(Items.OAK_LOG,200);store(Items.COBBLESTONE,200);}store(Items.WHEAT_SEEDS,100);
+                all.add(house=set("longhouse",1,f.offset(-24,0,-14),null));refused(look("store",0,house.corner.offset(4,0,4),0,null),"ほかの予定","建てる予定の上");all.add(store=set("store",2,f.offset(-10,0,-30),null));all.add(set("oak_cottage",3,f.offset(-28,0,12),null));all.add(set("field",0,f.offset(10,0,32),null));
+                check(w.plan==house&&w.next==store&&w.line.size()==2,"頼んだ順に並ぶ");check(!Planner.decide(level,village,Planner.ELSEWHERE).done(),"勝手に別の場所へは移さない");
+                Works.Plan no=set("snowy_cottage",2,f.offset(-10,0,30),null);var c=(kinhaven.build.PlotPayloads.Choices)kinhaven.build.Plots.answer(player,new kinhaven.build.PlotPayloads.Ask(kinhaven.build.PlotPayloads.LIST,village.id,"",0));check(c.due().size()==5&&c.all().size()==Design.of(level,Design.Kind.HOUSE).size()+2,"一覧に、建物"+c.all().size()+"、予定"+c.due().size());
+                c=(kinhaven.build.PlotPayloads.Choices)kinhaven.build.Plots.answer(player,new kinhaven.build.PlotPayloads.Ask(kinhaven.build.PlotPayloads.DROP,village.id,"",c.due().getLast().number()));check(c.done()&&c.due().size()==4&&!w.plans().contains(no),"最後の予定をやめた: "+kinhaven.Tr.ja(c.answer()));
+                var tag=Works.get(level).save();var again=Works.load(tag);check(again.save().equals(tag)&&again.of(village.id).plans().size()==4&&again.of(village.id).line.getLast().chosen,"保存して読み直しても同じ");
+                var s=(kinhaven.build.PlotPayloads.Shape)kinhaven.build.Plots.answer(player,new kinhaven.build.PlotPayloads.Ask(kinhaven.build.PlotPayloads.SHAPE,village.id,"tower",0));check(s!=null&&s.at().length>=Design.get(level,"tower").pieces.size()&&s.w()==Design.get(level,"tower").w,"形を送れる: "+s.at().length);for(var q:Design.get(level,"tower").pieces)check(kinhaven.build.PlotPayloads.Shape.at(kinhaven.build.PlotPayloads.Shape.pack(q.at())).equals(q.at()),"");});
+            for(int i=0;i<4;i++){int k=i;step((i+1)+"つ目が建った",30000,()->{if(tick%3000==0)say("     "+tick+" "+Planner.progress(level,village));return w.plan!=all.get(k);},()->{stands(all.get(k));if(all.get(k).design(level).kind!=Design.Kind.FIELD)reach(all.get(k));check(w.plan==(k==3?null:all.get(k+1)),"次は"+(k==3?"ない":all.get(k+1).design));});}
+            step("",3000,()->RoomKeeper.get(level).idle(),()->{check(w.built[0]==2&&w.built[1]==1&&w.built[2]==1,"数に入った");learn(Study.STOREYS);learn(Study.STORES);Halls.clear();
+                for(Works.Plan p:List.of(house,all.get(2))){var x=Halls.better(level,village,Design.Kind.HOUSE).stream().filter(y->y.corner().equals(p.corner)).findFirst().orElse(null);check(x!=null&&x.design().id.equals(p.design),"向きを間違えずに見つける: "+(x==null?null:x.design().id));}var x=Halls.better(level,village,Design.Kind.STORE).stream().filter(y->y.corner().equals(store.corner)).findFirst().orElse(null);check(x!=null&&x.design().id.equals("store@2"),"倉庫も: "+(x==null?null:x.design().id));
+                store(Items.SPRUCE_LOG,100);store(Items.COBBLESTONE,200);check(Halls.better(level,village,0,house.corner).done()&&w.plan.design.equals("longhouse_2@1"),"横向きの長屋を、二階建てにする");plan=w.plan;});
+            step("二階建てになった",40000,()->w.plan==null,()->{stands(plan);reach(plan);});begin();
+        }
+    }
+    /** The village reaches farther with its stage, and lives in all of it. */
+    static final class Wide extends Sited {
+        Wide(GameTestHelper h){super(h);}
+        @Override String name(){return "wide";}
+        @Override net.minecraft.world.phys.AABB box(){return super.box().inflate(40,0,40);}
+        void start(){
+            found();for(int a=-6;a<=6;a++)for(int b=-6;b<=6;b++)level.setChunkForced((core.getX()>>4)+a,(core.getZ()>>4)+b,true);
+            hold("",200,()->{quiet();for(int x=-84;x<=84;x++)for(int z=-84;z<=84;z++)if(Math.max(Math.abs(x),Math.abs(z))>40){for(int y=20;y>0;y--)if(!level.getBlockState(f.offset(x,y,z)).isAir())level.setBlock(f.offset(x,y,z),Blocks.AIR.defaultBlockState(),18);level.setBlock(f.offset(x,-1,z),Blocks.DIRT.defaultBlockState(),18);level.setBlock(f.offset(x,0,z),Blocks.GRASS_BLOCK.defaultBlockState(),18);}
+                var all=CoreVillages.get(level);check(village.radius()==48&&Planner.limit(level,village.id)==20,"集落は48、20人");refused(look("longhouse",1,f.offset(-68,0,0),0,null),"はみ出し","まだ村の外");
+                w.level=1;var said=Halls.stage(level,village);check(village.radius()==64&&Planner.limit(level,village.id)==60&&kinhaven.Tr.ja(said.text()).contains("60人"),"村は64、60人: "+said.text());
+                BlockPos other=core.offset(140,0,0);check(kinhaven.core.CoreContent.placementProblem(level,core.offset(112,0,0))!=null&&kinhaven.core.CoreContent.placementProblem(level,other)==null,"2つ目の村コアは、113ブロックから置ける");
+                var near=all.create(other,village.owner,"");w.level=2;said=Halls.stage(level,village);check(village.radius()==80&&near.radius()==48&&Planner.limit(level,village.id)==100,"町は80、100人: "+village.radius()+" "+said.text());all.dissolve(near);
+                var third=all.create(core.offset(135,0,0),village.owner,"");third.home=village.id;Works.get(level).of(village.id);Halls.stage(level,village);check(!all.widen(third,80,a->false)||!third.area().overlaps(village.area()),"");check(third.radius()==54&&!third.area().overlaps(village.area()),"近くの村は、重ならない所まで: "+third.radius());
+                var tag=all.save();var again=CoreVillages.load(tag);check(again.save().equals(tag)&&again.byId(village.id).radius()==80&&again.byId(third.id).radius()==54,"保存して読み直しても同じ広さ");all.dissolve(third);check(all.create(third.core,village.owner,"")==third&&third.radius()==48,"戻した村は、48から始まる");all.dissolve(third);
+                w.rules[Works.CAP]=200;check(Planner.limit(level,village.id)==200&&Works.CHOICES.get(Works.CAP).contains(200),"自分で200人まで決められる");w.rules[Works.CAP]=0;
+                for(int i=0;i<2;i++){store(Items.OAK_LOG,200);store(Items.COBBLESTONE,200);}plan=set("longhouse",1,f.offset(-72,0,-72),null);check(plan.corner.getX()<core.getX()-64&&plan.corner.getZ()<core.getZ()-64,"村の隅に頼めた "+plan.corner.subtract(f).toShortString());});
+            step("隅の家が建った",40000,()->{if(tick%3000==0)say("     "+tick+" "+Planner.progress(level,village));return w.plan==null;},()->{stands(plan);reach(plan);});
+            step("隅の家が、村の寝室になった",3000,()->RoomKeeper.get(level).idle()&&RoomKeeper.get(level).rooms().stream().anyMatch(r->r.ok()&&r.village==village.id&&r.source.closerThan(plan.corner,14)),()->{
+                BlockPos bed=plan.corner.offset(plan.design(level).beds.getFirst());check(kinhaven.family.FamilyKeeper.freeBeds(level,village)>=plan.design(level).beds.size(),"隅のベッドも数える "+kinhaven.family.FamilyKeeper.freeBeds(level,village));Resident r=people().getFirst();var was=r.position();
+                r.setPos(core.getX()+.5,core.getY()+1,core.getZ()+3.5);r.setOnGround(true);check(life.body(r.getUUID()).canReach(plan.corner.offset(plan.design(level).door()).above()),"村コアの前から、隅の家まで歩いて行ける "+bed.subtract(core).toShortString());r.setPos(was);});begin();
+        }
+    }
+    /** A hall and a cart shed which look to other sides, by their blueprints. */
+    static final class SiteHall extends Sited {
+        SiteHall(GameTestHelper h){super(h);}
+        @Override String name(){return "sitehall";}
+        void start(){
+            found();step("",10,()->true,()->{quiet();rule(Works.REAL,1);chests(4);learn(Study.CART);plan=set("hall",1,f.offset(-4,0,30),PlanItem.HALL);check(player.getMainHandItem().isEmpty()&&plan.paper.equals(Goods.key(PlanItem.HALL)),"設計図は1枚減った");bring();
+                check(Planner.decide(level,village,Planner.REFUSE).done()&&in(PlanItem.HALL)==1,"やめると、設計図が戻る");plan=set("hall",1,f.offset(-4,0,30),PlanItem.HALL);
+                Works.Plan shed=set("cart_shed",2,f.offset(-28,0,-10),PlanItem.CART);check(w.next==shed,"荷車置き場は、集会所の次");check(look("cart_shed",0,f.offset(-20,0,-20),0,PlanItem.CART).state()==2,"同じ物は、2つ予定できない");});
+            step("集会所が建った",60000,()->{if(tick%3000==0){say("     "+tick+" "+Planner.progress(level,village));bring();}return w.plan!=plan;},()->{stands(plan);check(w.face==1&&w.level==1&&w.hall.equals(plan.corner)&&Halls.hall(level,village)!=null,"西向きの集会所として覚えた");Halls.stage(level,village);w.studied.put("STOREYS",0);check(Halls.begin(level,village,Study.STOREYS.ordinal(),false).done(),"研究を始めた");board.settlers().iterator().next().role=Role.SCHOLAR;
+                for(BlockPos s:Halls.seats(level,village))check(level.getBlockState(s).getCollisionShape(level,s).isEmpty()&&!level.getBlockState(s.below()).getCollisionShape(level,s.below()).isEmpty(),"学者の席に立てる "+s.subtract(plan.corner).toShortString());});
+            step("学者が研究を進めた",9000,()->w.studied.getOrDefault("STOREYS",0)>=200,()->{plan=w.plan;bring();});
+            step("荷車置き場が建った",60000,()->{if(tick%3000==0){say("     "+tick+" "+Planner.progress(level,village));bring();}return w.plan==null;},()->{check(w.ports.containsKey("CART")&&w.ports.get("CART").design().equals("cart_shed@2"),"荷車置き場として覚えた");});
+            hold("",60,()->{Entity horse=null,cart=null;for(var e:level.getAllEntities())if(e.entityTags().contains("colony_vessel")){if(e instanceof net.minecraft.world.entity.animal.equine.Horse)horse=e;else cart=e;}check(horse!=null&&cart!=null&&horse.getZ()<cart.getZ()-2,"馬は、北側の前にいる");check(Math.abs(net.minecraft.util.Mth.wrapDegrees(horse.getYRot()-180))<1,"北を向いている "+horse.getYRot());
+                plan=w.plan;Goods.put((Container)level.getBlockEntity(village.stores().values().iterator().next().pos),PlanItem.GREAT,0);check(Halls.place(level,village,core,PlanItem.GREAT).done()&&w.plan.design.equals("great_hall@1"),"西向きのまま大きくする");plan=w.plan;bring();});
+            step("大きな集会所になった",60000,()->{if(tick%3000==0){say("     "+tick+" "+Planner.progress(level,village));bring();}return w.plan==null;},()->{stands(plan);check(w.level==2&&Halls.hall(level,village)!=null&&!Halls.seats(level,village).isEmpty(),"大きな集会所として使える");});begin();
+        }
     }
     /** The owner and a friend, who press the same buttons in the same tick with the same old view of things. */
     static final class Friends extends Halled {
@@ -475,6 +566,96 @@ public final class BuildProbe {
                 var tag=kinhaven.core.CoreVillages.get(level).save();var again=kinhaven.core.CoreVillages.load(tag);check(again.save().equals(tag)&&again.byId(village.id).may(friend.getUUID())&&!again.byId(village.id).may(stranger.getUUID()),"手伝う人は、保存して読み直しても残る");
                 check(village.helpers.size()==1&&kinhaven.core.CoreVillages.get(level).byId(village.id)==village,"記録に1人");
                 check(ask(player,H,new int[]{0},friend.getUUID(),ANY).done()&&!ask(friend,R,new int[]{2},who,ANY).done(),"やめてもらうと、もう変えられない");ask(player,H,new int[]{1},friend.getUUID(),ANY);done();});
+            begin();
+        }
+    }
+    /** What makes a further village worth while: people by number, a hall of one's own, warehouses which look after themselves, and people who move. */
+    static final class Next extends Halled {
+        Next(GameTestHelper h){super(h);}
+        @Override String name(){return "next";}
+        final TradeState s=TradeState.get(level);final kinhaven.EconomyState d=kinhaven.EconomyState.get(level);BlockPos room,desk;kinhaven.core.CoreVillage first,second;long money,cobble;int people,speed=1;UUID gone;
+        kinhaven.desk.DeskPayloads.State ask(int what,int[] set,UUID who){var x=Desk.answer(player,new kinhaven.desk.DeskPayloads.Ask(what,village.id,false,set,who));say("     "+what+" → "+x.done()+" "+x.answer());return x;}
+        kinhaven.desk.KeepPayloads.State keep(int what,Item i,int low,int high,int to){var x=Keeps.answer(player,new kinhaven.desk.KeepPayloads.Ask(what,village.id,net.minecraft.core.registries.BuiltInRegistries.ITEM.getId(i),low,high,to));say("     残す数 "+x.done()+" "+x.answer());return x;}
+        /** Goods which are sold are not counted. */
+        void put(Item i,int n){give(i,n);Warehouses.get(level).refresh(village);}
+        long count(Role r){return board.settlers().stream().filter(x->x.role==r).count();}
+        static Block named(String id){return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(id));}
+        /** Four walls and a roof with a door in the south: so many blocks wide and deep inside. */
+        void room(BlockPos o,int n){
+            for(int x=-1;x<=n;x++)for(int z=-1;z<=n;z++){set(o.offset(x,-1,z),Blocks.OAK_PLANKS);for(int y=0;y<=4;y++)set(o.offset(x,y,z),x<0||z<0||x==n||z==n||y==4?Blocks.OAK_PLANKS:Blocks.AIR);}
+            BlockPos door=o.offset(n/2,0,n);level.setBlock(door,Blocks.OAK_DOOR.defaultBlockState(),18);level.setBlock(door.above(),Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.HALF,net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER),18);
+        }
+        @Override void tick(){for(int i=1;i<speed;i++)d.step();super.tick();}
+        void start(){
+            final int ROLE=kinhaven.desk.DeskPayloads.ROLE,CREW=kinhaven.desk.DeskPayloads.CREW,FIX=kinhaven.desk.DeskPayloads.FIX,HALL=kinhaven.desk.DeskPayloads.HALL,MOVE=kinhaven.desk.DeskPayloads.MOVE;UUID nobody=new UUID(0,0);
+            found();step("",10,()->true,()->{
+                quiet();chests(4);first=village;
+                // People by number.
+                int F=Role.FARMER.ordinal(),M=Role.MINER.ordinal();check(ask(CREW,new int[]{F,1},nobody).done()&&ask(CREW,new int[]{F,1},nobody).done()&&count(Role.FARMER)==2&&w.crew[F]==2,"農民を2人にした");
+                var farmers=board.settlers().stream().filter(x->x.role==Role.FARMER).toList();java.util.function.Predicate<kinhaven.work.Settler> good=x->kinhaven.work.Vigor.gifted(life.body(x.id).race(),Role.FARMER);long gifted=board.settlers().stream().filter(good).count();check(farmers.stream().filter(good).count()==Math.min(2,gifted),"得意な人から選ばれた (得意 "+gifted+"人)");
+                check(ask(CREW,new int[]{M,1},nobody).done()&&ask(CREW,new int[]{M,-1},nobody).done()&&count(Role.MINER)==0&&w.crew[M]==0&&!ask(CREW,new int[]{M,-1},nobody).done(),"増やして、減らせる");check(!ask(CREW,new int[]{0,1},nobody).done()&&!ask(CREW,new int[]{99,1},nobody).done()&&!ask(CREW,new int[]{F,5},nobody).done(),"おかしな頼みは断る");
+                UUID a=farmers.get(0).id,b=farmers.get(1).id;check(ask(FIX,new int[]{1},a).done()&&ask(FIX,new int[]{1},b).done()&&!ask(CREW,new int[]{F,-1},nobody).done(),"固定した人は減らせない");check(ask(FIX,new int[]{0},b).done()&&ask(CREW,new int[]{F,-1},nobody).done()&&board.settler(a).role==Role.FARMER&&board.settler(b).role==Role.ANY,"固定していない人が減る");
+                var other=board.settlers().stream().filter(x->!x.id.equals(a)).findFirst().orElseThrow();check(ask(ROLE,new int[]{F},other.id).done()&&w.crew[F]==2&&ask(ROLE,new int[]{M},other.id).done()&&w.crew[F]==1&&w.crew[M]==1,"1人ずつ決めても、人数が合う");life.suit(village);check(board.settler(a).role==Role.FARMER,"得意な人に任せても、固定した人はそのまま");
+                check(ask(kinhaven.desk.DeskPayloads.LOOK,new int[0],nobody).more().crew()[F]==1,"画面に人数が届く");var tag=WorkState.get(level).save();check(WorkState.load(tag).save().equals(tag)&&WorkState.load(tag).board(village.id).settler(a).fixed,"固定は、保存して読み直しても残る");var t2=Works.get(level).save();check(Works.load(t2).save().equals(t2)&&Works.load(t2).of(village.id).crew[F]==1,"人数も残る");
+                gone=board.settlers().stream().filter(x->x.role==Role.MINER).findFirst().orElseThrow().id;level.getEntity(gone).remove(net.minecraft.world.entity.Entity.RemovalReason.KILLED);});
+            step("いなくなった鉱夫の代わりが、自動で決まった",420,()->board.settler(gone)==null&&count(Role.MINER)==1,()->{});
+            step("",10,()->true,()->{
+                // A hall which nobody has planned.
+                room=new Land(level,core,Land.around(core,48)).avoid(village).lot(14,14).offset(2,1,2);room(room,7);desk=room.offset(3,0,0);player.setPos(room.getX()+3.5,room.getY(),room.getZ()+3.5);
+                check(ask(HALL,new int[0],nobody).answer().length()>0&&w.level==0,"書見台のない部屋は、集会所にできない");level.setBlock(desk,Blocks.LECTERN.defaultBlockState().setValue(net.minecraft.world.level.block.LecternBlock.FACING,net.minecraft.core.Direction.SOUTH),3);for(int i=0;i<4;i++)set(room.offset(i<2?i:i+3,0,0),Blocks.BOOKSHELF);});
+            hold("",30,()->{var x=ask(HALL,new int[0],nobody);check(!x.done()&&w.level==0&&kinhaven.Tr.ja(x.answer()).contains("旗 0/1")&&kinhaven.Tr.ja(x.answer()).contains("本棚 4/4")&&x.hall().room()==1,"足りない物が、数で出る");set(room.offset(0,0,3),Blocks.STONE);set(room.offset(0,1,3),named("white_banner"));set(room.offset(6,0,3),Blocks.FLOWER_POT);set(room.offset(6,0,4),Blocks.LANTERN);});
+            hold("",30,()->{
+                player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new ItemStack(kinhaven.room.RoomContent.PLAN));check(ask(HALL,new int[0],nobody).done()&&w.level==1&&desk.equals(w.lectern)&&w.hall==null,"自分の部屋が、集会所になった");check(Halls.stage(level,village).done()&&w.stage==1,"「村」に進めた");
+                store(Items.LAPIS_LAZULI,64);store(Items.PAPER,256);for(var e:Study.STOREYS.cost.entrySet())store(e.getKey(),e.getValue());check(Halls.begin(level,village,Study.STOREYS.ordinal(),false).done()&&!Halls.seats(level,village).isEmpty(),"研究を始められ、書見台の前に場所がある");
+                board.settlers().stream().filter(x->x.role==Role.ANY).findFirst().orElseThrow().role=Role.SCHOLAR;var tag=Works.get(level).save();check(Works.load(tag).save().equals(tag)&&desk.equals(Works.load(tag).of(village.id).lectern),"保存して読み直しても同じ");});
+            step("学者が、自分の集会所で研究を進めた",9000,()->w.studied.getOrDefault("STOREYS",0)>=300,()->{Resident r=people().stream().filter(x->role(x)==Role.SCHOLAR).findFirst().orElseThrow();check(r.blockPosition().closerThan(desk,3.5),"学者は、書見台の近くにいる "+r.blockPosition().subtract(desk).toShortString());});
+            step("部屋の名前は集会所",2000,()->{return kinhaven.Tr.ja(RoomKeeper.get(level).describe(village,true).toString()).contains("集会所 #");},()->level.setBlock(desk,Blocks.AIR.defaultBlockState(),3));
+            hold("",210,()->{check(Halls.seats(level,village).isEmpty()&&w.stage==1&&w.level==1,"書見台を壊すと研究が止まり、段階は下がらない");
+                room(room.offset(-1,0,-1),10);desk=room.offset(3,0,-1);level.setBlock(desk,Blocks.LECTERN.defaultBlockState().setValue(net.minecraft.world.level.block.LecternBlock.FACING,net.minecraft.core.Direction.SOUTH),3);for(int i=0;i<4;i++)set(room.offset(i<2?i:i+3,0,-1),Blocks.BOOKSHELF);BlockPos e=room.offset(-1,0,3);set(e,Blocks.LAPIS_BLOCK);set(e.above(),named("white_banner"));set(e.offset(0,0,1),Blocks.FLOWER_POT);set(e.offset(0,0,2),Blocks.LANTERN);set(e.offset(9,0,0),Blocks.BARREL);set(e.offset(9,0,1),named("white_carpet"));});
+            hold("",30,()->{check(ask(HALL,new int[0],nobody).done()&&w.level==2&&desk.equals(w.lectern),"広くして、大きな集会所にした");check(Halls.stage(level,village).done()&&w.stage==2,"「町」に進めた");Halls.pause(level,village);
+                // Warehouses which look after themselves.
+                for(var x:List.copyOf(board.settlers()))x.role=Role.ANY;board.settlers().forEach(x->x.fixed=false);java.util.Arrays.fill(w.crew,-1);given.clear();put(Items.COBBLESTONE,600-in(Items.COBBLESTONE));put(Items.BREAD,300);
+                check(keep(kinhaven.desk.KeepPayloads.SET,Items.COBBLESTONE,0,256,0).done()&&!keep(kinhaven.desk.KeepPayloads.SET,Items.COBBLESTONE,0,256,village.id).done()&&!keep(kinhaven.desk.KeepPayloads.SET,Items.AIR,0,1,0).done(),"丸石は256個だけ残す");var x=keep(kinhaven.desk.KeepPayloads.LOOK,Items.AIR,0,0,0);check(x.rows().size()==1&&x.rows().getFirst().more()==344,"余りは344個 "+x.rows());
+                var tag=WorkState.get(level).save();check(WorkState.load(tag).save().equals(tag)&&WorkState.load(tag).board(village.id).limits.get(Goods.key(Items.COBBLESTONE))[1]==256,"保存して読み直しても残る");money=s.money(village.id);});
+            step("余りの丸石を、自動で売りに行った",2400,()->!s.trips.isEmpty(),()->{var t=s.trips.getFirst();say("     村"+t.to+" 丸石"+t.offer);check(t.auto&&t.sell.equals(Goods.key(Items.COBBLESTONE))&&t.offer>=32&&in(Items.COBBLESTONE)+t.offer==600&&in(Items.COBBLESTONE)>=256&&t.who!=null,"残す数より多い分だけ");t.fate=0;speed=20;});
+            step("売り切るまで続き、256個が残った",12000,()->{for(var t:s.trips)t.fate=0;return s.trips.isEmpty()&&in(Items.COBBLESTONE)<256+64;},()->{speed=1;say("     残り "+in(Items.COBBLESTONE)+" 売り上げ "+(s.money(village.id)-money));check(in(Items.COBBLESTONE)>=256&&s.money(village.id)>money,"コインが増えた");s.pay(village.id,20000);check(keep(kinhaven.desk.KeepPayloads.SET,Items.IRON_INGOT,16,-1,0).done(),"鉄は16個より減ったら買う");});
+            step("足りない鉄を、自動で買いに行った",2400,()->s.trips.stream().anyMatch(t->t.auto&&t.want.equals(Goods.key(Items.IRON_INGOT))),()->speed=20);
+            step("鉄が届いた",4000,()->{for(var t:s.trips)t.fate=0;return in(Items.IRON_INGOT)>=12&&s.trips.isEmpty();},()->{speed=1;check(in(Items.IRON_INGOT)>=12&&in(Items.IRON_INGOT)<=17,"鉄 "+in(Items.IRON_INGOT)+"個");
+                // The second village.
+                people=board.settlers().size();BlockPos at=core.offset(160,0,0);for(int a=-4;a<=4;a++)for(int b=-4;b<=4;b++)level.setChunkForced((at.getX()>>4)+a,(at.getZ()>>4)+b,true);for(int x=-50;x<=50;x++)for(int z=-50;z<=50;z++)for(int y=-4;y<=12;y++)set(at.offset(x,y,z),y>=0?Blocks.AIR:y==-1?Blocks.GRASS_BLOCK:Blocks.DIRT);
+                player.setPos(at.getX()+1.5,at.getY(),at.getZ()+.5);place(at);second=village;check(second!=null&&second!=first&&second.home==first.id&&second.coming==0,"2つ目の村は、元の村とつながり、無料の6人は来ない");});
+            hold("",60,()->{var x=ask(kinhaven.desk.DeskPayloads.LOOK,new int[0],nobody);say("     "+x.more());check(x.people().isEmpty()&&!x.call()&&x.more().home()==first.id&&x.more().towns().size()==2&&!x.more().next().isEmpty(),"画面に、元の村と次にすることが出る");check(s.money(second.id)==s.money(first.id)&&s.money(first.id)>0&&Works.get(level).lead(level,second.id)==w&&Halls.far(level,second.id),"金庫、段階、研究は元の村と同じ");
+                check(!ask(MOVE,new int[0],nobody).done(),"元の村が10人より少ないと、呼べない");first.coming=12-people;});
+            step("元の村が12人になった",400,()->board.settlers().size()==12&&first.coming==0&&board.settlers().stream().allMatch(x->life.body(x.id)!=null),()->{check(ask(MOVE,new int[0],nobody).done()&&!ask(MOVE,new int[0],nobody).done(),"元の村から2人呼んだ。続けては呼べない");});
+            step("2人が引っ越して来た",6000,()->WorkState.get(level).boardOrCreate(second.id).settlers().size()==2&&second.moving==0,()->{
+                var b=WorkState.get(level).board(second.id);check(board.settlers().size()==10&&b.settlers().stream().allMatch(x->level.getEntity(x.id) instanceof Resident r&&r.blockPosition().closerThan(second.core,20)&&life.body(x.id)!=null&&((SettlerBody)life.body(x.id)).village()==second.id),"元の村は10人、新しい村に2人");board.assertConsistent();b.assertConsistent();
+                money=s.money(first.id);var said=ask(kinhaven.desk.DeskPayloads.BUILD,new int[0],nobody);check(said.done()&&money-s.money(first.id)==Starter.PRICE*5&&second.stores().size()>0,"最初の建物は、金庫から払って建てる "+(money-s.money(first.id)));
+                var tag=CoreVillages.get(level).save();check(CoreVillages.load(tag).save().equals(tag)&&CoreVillages.load(tag).byId(second.id).home==first.id,"つながりは、保存して読み直しても残る");
+                b.limits.clear();life.spend(second,Items.BREAD,32);check(life.meals(second)==0,"2つ目の村の食べ物がなくなった "+life.meals(second));village=first;board.limits.clear();put(Items.BREAD,200);money=s.money(first.id);});
+            step("頼まなくても、元の村から食べ物を運ぶ",2400,()->s.trips.stream().anyMatch(t->t.own==second.id&&t.auto&&Goods.MEAL.containsKey(Goods.item(t.sell))),()->{say("     "+s.trips.getFirst().goods);check(kinhaven.trade.TradeKeeper.coming(level,second,Goods.item(s.trips.getFirst().sell))==s.trips.getFirst().offer,"届く数が分かる");speed=20;});
+            step("食べ物が届いた",6000,()->s.trips.isEmpty()&&life.meals(second)>=18,()->{speed=1;check(s.money(first.id)==money&&life.meals(first)>=60,"コインは減らず、元の村の分も残る "+life.meals(first));
+                village=first;put(Items.IRON_INGOT,120-in(Items.IRON_INGOT));board.limits.put(Goods.key(Items.IRON_INGOT),new int[]{16,-1,0});village=second;check(keep(kinhaven.desk.KeepPayloads.SET,Items.IRON_INGOT,64,-1,0).done()&&kinhaven.Tr.ja(keep(kinhaven.desk.KeepPayloads.SET,Items.IRON_INGOT,64,-1,0).answer()).contains("ほかの自分の村から"),"2つ目の村は、鉄を64個ほしい");village=first;});
+            step("足りない鉄は、買わずに元の村から運ぶ",2400,()->!s.trips.isEmpty(),()->{var t=s.trips.getFirst();check(t.own==second.id&&t.village==first.id&&t.offer==64&&s.money(first.id)==money,"鉄64個 "+t.offer);speed=20;});
+            step("鉄が2つ目の村に届いた",6000,()->s.trips.isEmpty()&&life.stock(second,Items.IRON_INGOT)>=60,()->{speed=1;WorkState.get(level).board(second.id).limits.clear();
+                // Ores of the second village go home at one press.
+                village=second;put(Items.RAW_COPPER,200);var x=keep(kinhaven.desk.KeepPayloads.ORES,Items.AIR,0,0,0);check(x.done()&&x.rows().stream().anyMatch(r->r.item()==net.minecraft.core.registries.BuiltInRegistries.ITEM.getId(Items.RAW_COPPER)&&r.to()==first.id&&r.high()==64&&r.more()==136),"鉱石は、64個ずつ残して元の村へ "+x.rows());village=first;});
+            step("採掘した鉱石を、元の村へ運ぶ",2400,()->s.trips.stream().anyMatch(t->t.village==second.id&&t.own==first.id),()->{check(s.trips.getFirst().sell.equals(Goods.key(Items.RAW_COPPER))&&s.trips.getFirst().offer==136,"136個 "+s.trips.getFirst().offer);speed=20;});
+            step("鉱石が届いた",6000,()->s.trips.isEmpty()&&in(Items.RAW_COPPER)==136,()->{speed=1;WorkState.get(level).board(second.id).limits.clear();board.limits.clear();
+                // By hand, again and again, and by ship.
+                var see=kinhaven.trade.TradeKeeper.state(level,first,kinhaven.trade.TradePayloads.to(second.id),List.of(),true,"");check(see.to()==kinhaven.trade.TradePayloads.to(second.id)&&see.seconds()>0&&see.shelf().stream().anyMatch(o->o.item().equals(Goods.key(Items.RAW_COPPER))&&o.count()==64),"画面に、相手の倉庫が出る");
+                put(Items.COBBLESTONE,1000-in(Items.COBBLESTONE));w.known.add(Study.SHIP.name());Design dock=Design.get(level,"dock");BlockPos a=core.offset(-60,20,0),z=second.core.offset(40,20,0);UUID who=kinhaven.trade.TradeKeeper.free(level,s,first);
+                for(BlockPos o:new BlockPos[]{a,z}){for(int i=-1;i<=2;i++)for(int k=-1;k<=2;k++)level.setChunkForced((o.getX()>>4)+i,(o.getZ()>>4)+k,true);for(var q:dock.pieces)level.setBlock(o.offset(q.at()),q.state(),2);}
+                w.ports.put("SHIP",new Works.Port("dock",a,Map.of()));Halls.clear();String no=kinhaven.trade.Rides.over(level,s,first,second,kinhaven.trade.Ride.SHIP,null);check(no!=null&&kinhaven.Tr.ja(no).contains("桟橋がない"),"相手に桟橋がないと、帆船では行けない: "+no);Works.get(level).of(second.id).ports.put("SHIP",new Works.Port("dock",z,Map.of()));
+                check(kinhaven.trade.Rides.over(level,s,first,second,kinhaven.trade.Ride.SHIP,null)==null,"両方に桟橋があれば行ける "+kinhaven.trade.Rides.over(level,s,first,second,kinhaven.trade.Ride.SHIP,null));cobble=in(Items.COBBLESTONE)+life.stock(second,Items.COBBLESTONE);
+                no=kinhaven.trade.TradeKeeper.carry(level,s,first,second,Items.COBBLESTONE,400,who,kinhaven.trade.Ride.SHIP,false,true);check(no==null&&in(Items.COBBLESTONE)==600,"丸石400個を、帆船でくり返し運ぶ "+no);speed=20;});
+            step("2回運び、3回目は丸石が足りずに待つ",12000,()->in(Items.COBBLESTONE)==200&&s.trips.size()==1&&s.trips.getFirst().note.contains("足り"),()->{speed=1;check(life.stock(second,Items.COBBLESTONE)==cobble-200,"800個届いた "+life.stock(second,Items.COBBLESTONE));check(TradeState.load(s.save()).save().equals(s.save()),"くり返しも保存して同じ");check(kinhaven.trade.TradeKeeper.stop(level,first,s.trips.getFirst().id)==null&&s.trips.isEmpty(),"くり返しをやめた");s.check();
+                Works.get(level).of(second.id).ports.clear();w.ports.clear();for(var c:second.stores().values()){var e=(net.minecraft.world.level.block.entity.ChestBlockEntity)level.getBlockEntity(c.pos);for(int i=0;i<e.getContainerSize();i++)if(e.getItem(i).is(Items.COBBLESTONE))e.setItem(i,ItemStack.EMPTY);}
+                put(Items.COBBLESTONE,400);cobble=in(Items.COBBLESTONE);check(keep(kinhaven.desk.KeepPayloads.SET,Items.COBBLESTONE,0,128,second.id).done(),"余りの丸石は、2つ目の村へ");});
+            step("自分の村へ運ぶ隊商が出た",2400,()->s.trips.stream().anyMatch(t->t.own==second.id),()->{check(s.trips.getFirst().offer+in(Items.COBBLESTONE)==cobble&&s.trips.getFirst().fate==0,"数が合う");level.getServer().saveEverything(true,true,true);speed=20;});
+            step("丸石が届き、2つ合わせて同じ数",6000,()->s.trips.isEmpty()&&life.stock(second,Items.COBBLESTONE)>=64,()->{speed=1;int k=life.stock(second,Items.COBBLESTONE);say("     元の村 "+in(Items.COBBLESTONE)+" 2つ目 "+k);check(k+in(Items.COBBLESTONE)==cobble,"丸石は増えも減りもしない");s.check();board.assertConsistent();
+                kinhaven.trade.TradeState all=TradeState.load(s.save());check(all.save().equals(s.save()),"交易の記録も、読み直して同じ");
+                player.setPos(core.getX()+1.5,core.getY(),core.getZ()+.5);level.setBlock(first.core,Blocks.AIR.defaultBlockState(),3);});
+            step("元の村コアを壊しても、2つ目の村は続く",300,()->!first.active,()->{village=second;check(Settlers.home(level,second)==null&&!ask(MOVE,new int[0],nobody).done()&&WorkState.get(level).board(second.id).settlers().size()>=2,"2つ目の村の住民は減らない "+WorkState.get(level).board(second.id).settlers().size()+" "+(Settlers.home(level,second)==null));place(core.offset(3,0,3));check(village.home==0&&second.home==village.id&&Works.get(level).lead(level,second.id)==Works.get(level).of(village.id)&&Works.get(level).of(village.id).stage==2,"置き直すと、またつながる");board=WorkState.get(level).board(village.id);check(board.settlers().size()==10,"10人とも、置き直した村の住民");});
             begin();
         }
     }
@@ -558,7 +739,7 @@ public final class BuildProbe {
         ItemStack use(Item i,BlockPos on){player.getInventory().clearContent();player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new ItemStack(i));player.gameMode.useItemOn(player,level,player.getMainHandItem(),net.minecraft.world.InteractionHand.MAIN_HAND,new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(on),net.minecraft.core.Direction.UP,on,false));return player.getMainHandItem();}
         void pool(int x0,int z0,int x1,int z1){for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)for(int y=-5;y<=20;y++)level.setBlock(f.offset(x,y,z),(y>0?Blocks.AIR:y==-5?Blocks.STONE:Blocks.WATER).defaultBlockState(),Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE);}
         String send(Item sell,int n,Item want,int buy,int to,boolean repeat,Ride r){int before=s.trips.size();String no=TradeKeeper.send(level,village,to,sell==null?"":Goods.key(sell),n,want==null?"":Goods.key(want),buy,repeat,null,r);if(no==null&&s.trips.size()>before)s.trips.getLast().fate=0;return no;}
-        void no(String got,String why,String text){check(got!=null&&got.contains(why),text+": "+got);}
+        void no(String got,String why,String text){check(got!=null&&kinhaven.Tr.ja(got).contains(why),text+": "+got);}
         List<Entity> seen(){List<Entity> out=new ArrayList<>();for(var e:level.getAllEntities())if(e.entityTags().contains("colony_vessel"))out.add(e);return out;}
         void built(Ride r,Item paper,BlockPos on){
             step("",10,()->true,()->{check(!use(paper,on).isEmpty()&&w.plan==null,r.place+"は、研究する前は建てられない");no(send(Items.BREAD,16,null,0,land,false,r),"研究","研究の前は選べない");learn(r.study);no(send(Items.BREAD,16,null,0,land,false,r),"設計図","建物がないと選べない");
@@ -566,8 +747,13 @@ public final class BuildProbe {
                 check(use(paper,on).isEmpty()&&w.plan!=null,"設計図で"+r.place+"を建てることになった");plan=w.plan;Design g=plan.design(level);say("     "+plan.design+" "+plan.corner.subtract(f).toShortString()+" 部品"+g.pieces.size()+" うち乗り物"+g.vessel().size()+" "+life.lacks(village).stream().map(k->Goods.key(k.item())+" "+k.need()).toList());check(!use(paper,on).isEmpty(),"もう一度使っても、減らない");bring();});
             step(r.place+"と"+r.label+"ができた",40000,()->{if(tick%3000==0){say("     "+tick+" "+Planner.progress(level,village));bring();}return w.plan==null;},()->{
                 say("     "+(tick-since)+"tick");Design g=Design.get(level,plan.design);int miss=0,left=0;for(int i=0;i<g.pieces.size();i++){var q=plan.design(level).pieces.get(i);var b=level.getBlockState(plan.corner.offset(q.at()));if(i<g.fixed){if(!b.is(q.state().getBlock())&&miss++<5)say("     違う "+q.at()+" "+q.state()+" "+b);}else if(!b.isAir()&&!b.is(Blocks.WATER)&&left++<5)say("     残った "+q.at()+" "+b);}
-                check(miss==0&&left==0&&w.ports.containsKey(r.name()),"建物は残り、乗り物はブロックではなくなった");no(Halls.place(level,village,on,(PlanItem)paper).text(),"もうあります","2つ目は建てられない");});
+                check(miss==0&&left==0&&w.ports.containsKey(r.name()),"建物は残り、乗り物はブロックではなくなった");if(r==Ride.CART)no(Halls.place(level,village,on,(PlanItem)paper).text(),"もうあります","2つ目は建てられない");else{int was=w.stage;w.stage=0;no(Halls.place(level,village,on,(PlanItem)paper).text(),"1までです","集落の間は、1つまで");w.stage=was;}});
             hold(r.label+"が見える",40,()->check(shown(r),r.label+"が、"+Rides.blocks()+"個の部品で見えている (見える実物 "+seen().size()+")"));
+        }
+        void more(Ride r,Item paper,BlockPos on){
+            step("",10,()->true,()->{int n=w.ports.size();check(use(paper,on).isEmpty()&&w.plan!=null,((PlanItem)paper).what+"で、もう1つ作ることになった");plan=w.plan;say("     "+plan.design+" "+plan.corner.subtract(f).toShortString());for(var q:w.ports.values()){Design g=Design.get(level,q.design()),m=plan.design(level);check(plan.corner.getX()>=q.corner().getX()+g.w||plan.corner.getX()+m.w<=q.corner().getX()||plan.corner.getZ()>=q.corner().getZ()+g.d||plan.corner.getZ()+m.d<=q.corner().getZ(),"「"+g.label+"」の場所と重ならない");}bring();});
+            step(((PlanItem)paper).what+"ができた",40000,()->{if(tick%3000==0){say("     "+tick+" "+Planner.progress(level,village));bring();}return w.plan==null;},()->{say("     "+(tick-since)+"tick");int miss=0;Design g=plan.design(level);for(int i=0;i<g.fixed;i++)if(!level.getBlockState(plan.corner.offset(g.pieces.get(i).at())).is(g.pieces.get(i).state().getBlock())&&miss++<5)say("     違う "+g.pieces.get(i).at()+" "+g.pieces.get(i).state());check(miss==0&&w.ports.containsKey(r.name()+"#2"),"2つ目として記録された: "+w.ports.keySet());});
+            hold("",40,()->check(Rides.shown()==w.ports.size()-(Halls.berths(level,village,Ride.CART)==0?1:0),"2つとも見える: "+Rides.shown()));
         }
         boolean shown(Ride r){int horses=w.ports.containsKey("CART")?1:0;return Rides.shown()==w.ports.size()&&seen().size()==Rides.blocks()+horses;}
         @Override void tick(){for(int i=1;i<speed;i++)d.step();if(tick%20==0){s.check();}super.tick();}
@@ -593,7 +779,13 @@ public final class BuildProbe {
                 // Somebody takes the station apart.
                 var p=w.ports.get("CART");Design g=Design.get(level,p.design());for(var q:g.pieces.subList(0,g.fixed))level.setBlock(p.corner().offset(q.at()),Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE);});
             hold("",420,()->{no(send(Items.COBBLESTONE,64,null,0,land,false,Ride.CART),"壊れて","壊れた荷車置き場からは出られない");check(Rides.shown()==2&&seen().size()==Rides.blocks(),"荷馬車も馬も消えた");check(use(PlanItem.CART,f.offset(20,0,-20)).isEmpty(),"建て直しは頼める");Planner.decide(level,village,Planner.REFUSE);
-                check(Works.load(Works.get(level).save()).save().equals(Works.get(level).save()),"保存して読み直しても同じ");try{Files.write(Path.of("ports-kept.txt"),List.of(Integer.toString(Rides.blocks())));}catch(Exception e){throw new RuntimeException(e);}level.getServer().saveEverything(true,true,true);});begin();
+                check(Works.load(Works.get(level).save()).save().equals(Works.get(level).save()),"保存して読み直しても同じ");try{Files.write(Path.of("ports-kept.txt"),List.of(Integer.toString(Rides.blocks())));}catch(Exception e){throw new RuntimeException(e);}level.getServer().saveEverything(true,true,true);});
+            // One more ship and one more airship, without a building.
+            step("",10,()->true,()->{w.stage=1;bring();});more(Ride.SHIP,PlanItem.MOORING,f.offset(0,0,22));more(Ride.AIRSHIP,PlanItem.PAD,f.offset(-22,0,-32));
+            step("",10,()->true,()->{store(Items.COBBLESTONE,256);check(TradeKeeper.most(level,village)==3,"村の隊商は3つまで");no(Halls.place(level,village,f.offset(0,0,22),PlanItem.DOCK).text(),"2まで","「村」の帆船は2隻まで");
+                check(send(Items.COBBLESTONE,64,null,0,sea,false,Ride.SHIP)==null&&send(Items.COBBLESTONE,64,null,0,sea,false,Ride.SHIP)==null,"2隻の帆船が、同時に出発した");given.merge(Items.COBBLESTONE,-128,Integer::sum);no(send(Items.COBBLESTONE,64,null,0,sea,false,Ride.SHIP),"ほかの隊商","3つ目の帆船はない");});
+            hold("",260,()->{check(Rides.shown()==2,"2隻とも見えなくなり、2つの飛行船が残る: "+Rides.shown());s.trips.getFirst().due=d.clock+2;});
+            step("先に帰った1隻だけが、また見える",900,()->{if(s.trips.size()==2){var t=s.trips.getFirst();t.due=Math.min(t.due,d.clock+2);}return Rides.shown()==3;},()->{check(s.trips.size()==1,"もう1隻は、まだ出かけている");speed=20;});step("もう1隻も帰った",3000,()->s.trips.isEmpty()&&Rides.shown()==4,()->{speed=1;level.getServer().saveEverything(true,true,true);try{Files.write(Path.of("ports-kept.txt"),List.of(Integer.toString(Rides.blocks())));}catch(Exception e){throw new RuntimeException(e);}});begin();
         }
     }
     /** The watchtower, from the blueprint to the last block. */
@@ -603,7 +795,7 @@ public final class BuildProbe {
         ItemStack use(BlockPos on){player.getInventory().clearContent();player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new ItemStack(PlanItem.WATCH));player.gameMode.useItemOn(player,level,player.getMainHandItem(),net.minecraft.world.InteractionHand.MAIN_HAND,new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(on),net.minecraft.core.Direction.UP,on,false));return player.getMainHandItem();}
         void start(){
             BlockPos on=f.offset(20,0,-20);
-            found();step("",10,()->true,()->{quiet();rule(Works.REAL,1);chests(3);check(Works.CHOICES.size()==15&&new Works().of(1).rule(Works.RAIDS)==1,"新しい村では、襲撃は「弱め」");
+            found();step("",10,()->true,()->{quiet();rule(Works.REAL,1);chests(3);check(Works.CHOICES.size()==17&&new Works().of(1).rule(Works.RAIDS)==1,"新しい村では、襲撃は「弱め」");
                 var tag=Works.get(level).save();var one=tag.getListOrEmpty("villages").getCompoundOrEmpty(0);one.putIntArray("rules",java.util.Arrays.copyOf(w.rules,14));check(Works.load(tag).of(village.id).rule(Works.RAIDS)==0,"前の版の村では、選ぶまで襲撃は来ない");
                 int[] r=w.rules.clone();r[Works.RAIDS]=2;var said=Planner.rules(level,village,r);say("     "+said.text());check(said.done()&&w.rule(Works.RAIDS)==2,"村の画面の設定で、襲撃を「普通」にできる");r[Works.RAIDS]=0;Planner.rules(level,village,r);
                 check(!use(on).isEmpty()&&w.plan==null,"研究する前は建てられない");learn(Study.WATCH);
@@ -613,7 +805,7 @@ public final class BuildProbe {
                 int papers=in(PlanItem.WATCH);Planner.unreachable(level,village,high);check(w.plan==null&&in(PlanItem.WATCH)==papers+1,"道がない時は、設計図が倉庫に戻る");
                 use(up);high=w.plan;BlockPos where=high.corner;check(Planner.level(level,village,high)&&w.plan==high&&high.corner.equals(where)&&high.ready,"高い所でも、場所を変えずに整地できる");Planner.decide(level,village,Planner.REFUSE);check(w.plan==null,"やめられる");
                 for(int x=-12;x<=12;x++)for(int z=-12;z<=12;z++)for(int y=-12;y<=12;y++)if(up.getY()+y>f.getY())level.setBlock(up.offset(x,y,z),Blocks.AIR.defaultBlockState(),2);check(use(on).isEmpty()&&w.plan!=null,"設計図で見張り台を建てることになった");plan=w.plan;say("     "+life.lacks(village).stream().map(k->Goods.key(k.item())+" "+k.need()).toList());check(!use(on).isEmpty(),"もう一度使っても、減らない");bring();});
-            step("見張り台ができた",30000,()->{if(tick%3000==0){say("     "+tick+" "+Planner.progress(level,village));bring();}return w.plan==null;},()->{int miss=0;var d=plan.design(level);for(var q:d.pieces)if(!level.getBlockState(plan.corner.offset(q.at())).is(q.state().getBlock())&&miss++<5)say("     違う "+q.at()+" "+q.state());say("     "+(tick-since)+"tick 部品"+d.pieces.size());check(miss==0&&Halls.watched(level,village),"設計図どおりに立っている");check(Halls.place(level,village,on,PlanItem.WATCH).text().contains("もうあります"),"2つ目は建てられない");check(Works.load(Works.get(level).save()).save().equals(Works.get(level).save()),"保存して読み直しても同じ");
+            step("見張り台ができた",30000,()->{if(tick%3000==0){say("     "+tick+" "+Planner.progress(level,village));bring();}return w.plan==null;},()->{int miss=0;var d=plan.design(level);for(var q:d.pieces)if(!level.getBlockState(plan.corner.offset(q.at())).is(q.state().getBlock())&&miss++<5)say("     違う "+q.at()+" "+q.state());say("     "+(tick-since)+"tick 部品"+d.pieces.size());check(miss==0&&Halls.watched(level,village),"設計図どおりに立っている");check(kinhaven.Tr.ja(Halls.place(level,village,on,PlanItem.WATCH).text()).contains("もうあります"),"2つ目は建てられない");check(Works.load(Works.get(level).save()).save().equals(Works.get(level).save()),"保存して読み直しても同じ");
                 for(var q:d.pieces)level.setBlock(plan.corner.offset(q.at()),Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE);});
             hold("",420,()->check(!Halls.watched(level,village),"壊れた見張り台は、見張りにならない"));begin();
         }
@@ -625,7 +817,7 @@ public final class BuildProbe {
         @Override net.minecraft.world.phys.AABB box(){return new net.minecraft.world.phys.AABB(village.core).inflate(50,40,50);}
         void start(){
             village=CoreVillages.get(level).all().stream().filter(v->v.active).findFirst().orElseThrow();for(int a=-5;a<=5;a++)for(int b=-5;b<=5;b++)level.setChunkForced((village.core.getX()>>4)+a,(village.core.getZ()>>4)+b,true);board=WorkState.get(level).board(village.id);w=Works.get(level).of(village.id);int kept;try{kept=Integer.parseInt(Files.readAllLines(Path.of("ports-kept.txt")).getFirst());}catch(Exception e){throw new RuntimeException(e);}
-            hold("",500,()->{int n=0;for(var e:level.getAllEntities())if(e.entityTags().contains("colony_vessel"))n++;check(Rides.shown()==2&&Rides.blocks()==kept&&n==kept,"開き直しても、乗り物は2つのまま: 部品"+n+" (前は"+kept+")");});begin();
+            hold("",500,()->{int n=0;for(var e:level.getAllEntities())if(e.entityTags().contains("colony_vessel"))n++;check(Rides.shown()==4&&Rides.blocks()==kept&&n==kept,"開き直しても、乗り物は4つのまま: 部品"+n+" (前は"+kept+")");});begin();
         }
     }
     static final class Fancy extends Base {
@@ -635,11 +827,11 @@ public final class BuildProbe {
             found();step("",10,()->true,()->{rule(Works.MODE,Works.OFF);rule(Works.LOGS,0);rule(Works.STONES,0);rule(Works.GUESTS,0);});
             List<String> names=List.of("木組みの二階家","石の塔の家","風車の家","大屋根の農家","L字の二階家","高床の家 (元の形)");int[] beds={7,11,8,8,10,3};
             for(int i=0;i<names.size();i++){String n=names.get(i);int b=beds[i];Design[] d={null};BlockPos[] at={null};
-                step("",10,()->true,()->{rule(Works.STYLE,Design.STYLES.indexOf(n));var g=Planner.order(level,village,0);say("     "+g.text());check(g.done()&&w.plan!=null&&w.plan.design(level).label.equals(n),"「"+n+"」を頼める");d[0]=w.plan.design(level);at[0]=w.plan.corner;say("     "+Planner.about(d[0]));
+                step("",10,()->true,()->{rule(Works.STYLE,Design.STYLES.indexOf(kinhaven.Tr.of(n)));var g=Planner.order(level,village,0);say("     "+g.text());check(g.done()&&w.plan!=null&&kinhaven.Tr.ja(w.plan.design(level).label).equals(n),"「"+n+"」を頼める");d[0]=w.plan.design(level);at[0]=w.plan.corner;say("     "+Planner.about(d[0]));
                     check(d[0].beds.size()==b,"ベッド"+b+"台");check(d[0].extra.keySet().stream().allMatch(x->x==Items.WHEAT_SEEDS),"原木と丸石と種だけで建つ: "+d[0].extra);for(int k=0;k<2;k++){store(Items.OAK_LOG,d[0].cost[0]/2+8);store(Items.COBBLESTONE,d[0].cost[1]/2+8);}d[0].extra.forEach((x,c)->store(x,c));});
                 step(n+"が建った",30000,()->w.plan==null,()->{say("     "+(tick-since)+"tick");long miss=d[0].pieces.stream().filter(q->!level.getBlockState(at[0].offset(q.at())).is(q.state().getBlock())&&!q.state().is(Blocks.WHEAT)&&!q.state().is(Blocks.FARMLAND)).count();check(miss==0,"欠けた所がない: "+miss);});
                 // Somebody has to be able to walk to every bed.
-                step(n+"が寝室になった",3000,()->RoomKeeper.get(level).idle()&&RoomKeeper.get(level).describe(village,true).stream().anyMatch(t->t.contains("寝室 #")&&t.contains("ベッド "+b+"台")),()->{
+                step(n+"が寝室になった",3000,()->RoomKeeper.get(level).idle()&&RoomKeeper.get(level).describe(village,true).stream().anyMatch(t->kinhaven.Tr.ja(t).contains("寝室 #")&&kinhaven.Tr.ja(t).contains("ベッド "+b+"台")),()->{
                     Resident r=people().getFirst();var from=r.position();BlockPos door=null;for(var q:d[0].pieces)if(q.state().getBlock() instanceof net.minecraft.world.level.block.DoorBlock&&(door==null||q.at().getY()<door.getY()))door=q.at();BlockPos out=at[0].offset(door).south(2);r.teleportTo(out.getX()+.5,at[0].getY()+1,out.getZ()+.5);r.setOnGround(true);int far=0;
                     for(BlockPos q:d[0].beds){BlockPos head=at[0].offset(q);var path=r.getNavigation().createPath(head,2);if(path==null||!path.canReach()){far++;say("     届かない "+q+" "+(path==null?"-":path.getEndNode()));}}r.teleportTo(from.x,from.y,from.z);check(far==0,"ドアの外から、どのベッドへも歩いて行ける");});
             }begin();
@@ -650,7 +842,7 @@ public final class BuildProbe {
         Save(GameTestHelper h){super(h);}
         @Override String name(){return "save";}
         void start(){
-            found();step("",10,()->true,()->{rule(Works.LOGS,0);rule(Works.STONES,0);rule(Works.STYLE,4);rule(Works.GUESTS,0);store(Items.OAK_LOG,64);store(Items.COBBLESTONE,64);check(Planner.order(level,village,0).done()&&w.plan.design(level).label.equals("長屋"),"選んだ形の家を頼んだ");});
+            found();step("",10,()->true,()->{rule(Works.LOGS,0);rule(Works.STONES,0);rule(Works.STYLE,4);rule(Works.GUESTS,0);store(Items.OAK_LOG,64);store(Items.COBBLESTONE,64);check(Planner.order(level,village,0).done()&&kinhaven.Tr.ja(w.plan.design(level).label).equals("長屋"),"選んだ形の家を頼んだ");});
             step("半分まで建てた",12000,()->w.plan.done.cardinality()>90&&board.jobs().stream().anyMatch(j->j.kind==kinhaven.work.Job.Kind.BUILD&&j.targets.size()>3),()->{
                 try{Files.write(Path.of("build-kept.txt"),List.of(Works.get(level).save().toString(),Long.toString(sum(Items.OAK_LOG)),Long.toString(sum(Items.COBBLESTONE)),Integer.toString(w.plan.done.cardinality())));}catch(Exception e){throw new RuntimeException(e);}level.getServer().saveEverything(true,true,true);});begin();
         }

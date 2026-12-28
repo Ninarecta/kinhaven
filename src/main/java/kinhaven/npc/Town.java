@@ -1,5 +1,6 @@
 package kinhaven.npc;
 
+import kinhaven.Tr;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -18,8 +19,9 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class Town {
     /** NEW: nobody has been there. NONE: there is no room, so it stays in the ledger only. */
     public enum State {NEW,BUILDING,BUILT,NONE}
-    enum Job {MERCHANT("商人"),MAYOR("村長"),GUARD("衛兵"),MASON("石工"),SMITH("鍛冶屋"),FARMER("農夫"),FISHER("漁師"),HERDER("牧童"),WOODCUTTER("木こり"),MINER("鉱夫"),ARTISAN("職人"),GARDENER("庭師"),SCHOLAR("学者"),PRIEST("祈り手"),KEEPER("宿の主人"),BREWER("酒造り"),PEASANT("村人"),CHILD("子供");
+    enum Job {MERCHANT(Tr.of("商人")),MAYOR(Tr.of("村長")),GUARD(Tr.of("衛兵")),MASON(Tr.of("石工")),SMITH(Tr.of("鍛冶屋")),FARMER(Tr.of("農夫")),FISHER(Tr.of("漁師")),HERDER(Tr.of("牧童")),WOODCUTTER(Tr.of("木こり")),MINER(Tr.of("鉱夫")),ARTISAN(Tr.of("職人")),GARDENER(Tr.of("庭師")),SCHOLAR(Tr.of("学者")),PRIEST(Tr.of("祈り手")),KEEPER(Tr.of("宿の主人")),BREWER(Tr.of("酒造り")),PEASANT(Tr.of("村人")),CHILD(Tr.of("子供"));
         final String label;Job(String label){this.label=label;}}
+    public static boolean isJob(String s){return java.util.Arrays.stream(Job.values()).anyMatch(j->kinhaven.Tr.ja(j.label).equals(s));}
     static final class Folk {
         final UUID id;final String name;final Race race;final boolean female;final int look;final Job job;final BlockPos bed,post;/** Gone until this time of the ledger. */ long gone;
         Folk(UUID id,String name,Race race,boolean female,int look,Job job,BlockPos bed,BlockPos post){this.id=id;this.name=name;this.race=race;this.female=female;this.look=look;this.job=job;this.bed=bed;this.post=post;}
@@ -35,7 +37,7 @@ public final class Town {
     /** What is left to be built. */ long[] places={};int[] acts={};int done;List<BlockState> states=new ArrayList<>();
     Town(int id,int ox,int oz,long seed,Theme theme,Palette palette,String name,boolean wet){this.id=id;this.ox=ox;this.oz=oz;this.seed=seed;this.theme=theme;this.palette=palette;this.name=name;this.wet=wet;}
     /** For the map. */
-    public String title(){return name+" ("+theme.label+")";}
+    public String title(){return Tr.known(name)+" ("+theme.label+")";}
 
     CompoundTag save(){
         CompoundTag n=new CompoundTag();n.putIntArray("data",new int[]{id,ox,oz,state.ordinal(),tries,reach,wet?1:0});n.putLong("seed",seed);n.putString("theme",theme.name());n.putString("palette",palette.id);n.putString("name",name);if(state==State.NEW)return n;

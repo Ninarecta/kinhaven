@@ -85,6 +85,14 @@ public final class TerrainTiles {
         trim();
     }
     public Picture picture(long key){Tile t=get(level(key),x(key),z(key),false);int[] p=t==null?null:drawn(t).clone();trim();return new Picture(key,p);}
+    /** Colours and heights of a rectangle, row by row from the north; colour 0 is unexplored. */
+    public void copy(int x0,int z0,int w,int d,byte[] color,short[] height){
+        for(int tz=z0>>8;tz<=z0+d-1>>8;tz++)for(int tx=x0>>8;tx<=x0+w-1>>8;tx++){
+            Tile t=get(0,tx,tz,false);if(t==null)continue;int from=Math.max(x0,tx<<8),to=Math.min(x0+w,tx+1<<8);
+            for(int z=Math.max(z0,tz<<8);z<Math.min(z0+d,tz+1<<8);z++){int at=(z&255)*SIZE+(from&255),out=(z-z0)*w+from-x0;System.arraycopy(t.color,at,color,out,to-from);System.arraycopy(t.height,at,height,out,to-from);}
+        }
+        trim();
+    }
     private int[] drawn(Tile t){if(t.picture==null)shade(t);return t.picture;}
 
     /** Light and dark by the height of the neighbour to the north, as on the maps of the game itself. */

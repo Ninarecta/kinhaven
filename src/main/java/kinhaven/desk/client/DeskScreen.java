@@ -1,220 +1,151 @@
 package kinhaven.desk.client;
 
-import kinhaven.build.Design;
+import kinhaven.Tr;
 import kinhaven.build.Halls;
-import kinhaven.build.Planner;
-import kinhaven.build.Study;
 import kinhaven.build.Works;
+import kinhaven.core.CoreContent;
 import kinhaven.desk.DeskPayloads;
-import kinhaven.desk.DeskPayloads.Person;
-import kinhaven.desk.DeskPayloads.Place;
-import kinhaven.desk.DeskPayloads.Remote;
+import kinhaven.desk.DeskPayloads.Building;
+import kinhaven.desk.DeskPayloads.Sight;
 import kinhaven.desk.DeskPayloads.State;
-import kinhaven.desk.DeskPayloads.Stock;
-import kinhaven.map.client.MapScreen;
-import kinhaven.trade.client.TradeScreen;
-import kinhaven.work.Role;
-import kinhaven.work.Sites;
+import kinhaven.desk.DeskPayloads.Town;
+import kinhaven.map.client.VillageView;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
-/** Everything about one village on six pages. */
-public final class DeskScreen extends Screen {
-    private static final int BACK=0xFF23262D,PANEL=0xF2101216,TEXT=0xFFE8E8E8,DIM=0xFFA8ACB4,GOOD=0xFF9BE28A,BAD=0xFFFF6B5E,GOLD=0xFFFFD34D;
-    public static final int VILLAGE=0,PEOPLE=1,PLACES=2,BUILDINGS=3,STUDIES=4,TRADE=5,TOP=28,ROW=16;
-    private static final String[] PAGES={"村","住民","仕事場","建築","研究","交易"};
-    private static int page=VILLAGE;
-    /** The middle of a line of the people page. */
-    public static int rowAt(int i){return TOP+22+i*ROW;}
-    /** What a row says about somebody takes the place of the last answer. */
-    private boolean told;
-    private int first,waited,sure=-1;private final Button[] pages=new Button[6];private Button call,build,raids,suit,friends,goods;private final Half[] halves={new Half(false),new Half(true)};
-    public DeskScreen(){super(Component.literal("村"));}
-    private State state(){return DeskClient.state;}
-    public void turn(int to){page=to;first=0;sure=-1;DeskClient.state=DeskClient.state.silent();rebuildWidgets();}
-    @Override public boolean isPauseScreen(){return false;}
-    @Override public boolean keyPressed(KeyEvent e){if(DeskClient.KEY.matches(e)){onClose();return true;}return super.keyPressed(e);}
+/** The first page: the village itself, seen from above and from the side, with a few small words on it. Everything else is one step behind it. */
+public final class DeskScreen extends DeskPage {
+    private static final int M=4,H=Plate.HEIGHT,GAP=2,URGENT=0xEB6E1812,MENU=0xE6101216,ALWAYS=0xC4101216;
+    private static final VillageView VIEW=new VillageView();
+    static void first(){VIEW.reset();}
+    private Plate name,settings,people,coins,food,before,after,news;private Button call,build,move;private final List<Plate> entries=new ArrayList<>();
+    /** What was opened on the picture: its buttons, where it stands, and the building it is for, or null. */
+    private record Line(String text,Runnable go){}
+    private final List<Plate> menu=new ArrayList<>();private String title="",note="";private int menuX,menuY,menuW;private Building on;
+    private double downX,downY;private boolean down,moved;
+    public DeskScreen(){super(VILLAGE,Tr.of("村"));}
 
-    /** A pit or a wood: what is chosen here, but not sent yet. */
-    private final class Half {
-        final boolean wood;int[] set;boolean known;int x,w;Button[] choices=new Button[0];Button place,change,pause,remove,show;
-        Half(boolean wood){this.wood=wood;set=wood?new int[]{Sites.REACH,0,Sites.LOGS,0}:new int[]{Sites.TUNNEL,48,Sites.STONES,0};}
-        String name(){return wood?"伐採場":"採掘場";}
-        void learn(){Place p=state().place(wood);if(p!=null&&!known){set=p.set().clone();known=true;}if(p==null){known=false;if(set[0]==0)set[0]=wood?Sites.REACH:Sites.WIDE;}}
-        private Button small(String s,int column,int row,Runnable r){int half=(w-12)/2;return addRenderableWidget(Button.builder(Component.literal(s),b->r.run()).bounds(x+4+column*(half+4),TOP+64+row*21,half,19).build());}
-        private void next(int i,List<Integer> of){int at=of.indexOf(set[i]);set[i]=of.get((at+1)%of.size());if(!wood&&i==0&&at==0)set[1]=Sites.DEEP;if(!wood&&set[0]==Sites.TUNNEL){if(i==0)set[1]=48;}else if(!wood&&i==0&&set[1]>Sites.deepest(set[0]))set[1]=Sites.DEPTHS.stream().filter(d->d<=Sites.deepest(set[0])).max(Integer::compare).orElse(8);sure=-1;}
-        void init(){
-            w=(width-12)/2;x=wood?8+w:4;
-            if(wood)choices=new Button[]{small("",0,0,()->next(0,Sites.REACHES)),small("",1,0,()->next(2,Sites.LOG_GOALS))};
-            else choices=new Button[]{small("",0,0,()->next(0,Sites.WAYS)),small("",1,0,()->{if(set[0]==Sites.TUNNEL){next(1,Sites.TUNNELS);return;}Place p=state().place(false);int most=set[0]==0&&p!=null?Sites.deepest(p.wx(),p.wz()):Sites.deepest(set[0]);next(1,Sites.DEPTHS.stream().filter(d->d<=most).toList());}),small("",0,1,()->next(2,Sites.STONE_GOALS)),small("",1,1,()->set[3]=1-set[3])};
-            place=small("",0,2,()->{Place p=state().place(wood);int k=wood?1:0;if(p!=null&&!p.finished()&&sure!=k){sure=k;return;}sure=-1;if(set[0]==0){set[0]=wood?Sites.REACH:Sites.WIDE;if(!wood)set[1]=Math.min(set[1],Sites.deepest(set[0]));}DeskClient.ask(DeskPayloads.PLACE,wood,set);});
-            change=small("設定を変える",1,2,()->DeskClient.ask(DeskPayloads.SET,wood,set));pause=small("",0,3,()->DeskClient.ask(DeskPayloads.PAUSE,wood,set));
-            remove=small("",1,3,()->{int k=wood?3:2;if(sure!=k){sure=k;return;}sure=-1;known=false;DeskClient.ask(DeskPayloads.REMOVE,wood,set);});
-            show=small("範囲を光らせる",0,4,()->{DeskClient.ask(DeskPayloads.SHOW,wood,set);onClose();});
-        }
-        private String goal(){return set[2]>=Sites.ENDLESS?"入るだけ":set[2]+"個まで";}
-        void tick(){
-            learn();Place p=state().place(wood);boolean mine=state().mine();String[] s=wood?new String[]{p!=null&&set[0]==0?"範囲: "+p.wx()+"×"+p.wz():"広さ: "+set[0]+"ブロック","原木: "+goal()}:new String[]{p!=null&&set[0]==0?"範囲: "+p.wx()+"×"+p.wz():set[0]==Sites.TUNNEL?"掘り方: 坑道":"広さ: "+set[0]+"×"+set[0],kinhaven.survey.client.SurveyScreen.depth(set[1]),"丸石: "+goal(),set[0]==Sites.TUNNEL||set[3]!=0?"鉱石: 全部":"鉱石: 銅・鉄・石炭"};
-            for(int i=0;i<choices.length;i++){choices[i].setMessage(Component.literal(s[i]));choices[i].active=mine;}if(set[0]==0)choices[0].active=false;if(!wood&&set[0]==Sites.TUNNEL)choices[3].active=false;
-            place.setMessage(Component.literal(p==null?"ここに作る":sure==(wood?1:0)?"本当に移す":"ここへ移す"));place.active=mine;change.active=mine&&p!=null&&!java.util.Arrays.equals(p.set(),set);
-            pause.setMessage(Component.literal(p!=null&&p.paused()?"再開する":"休みにする"));pause.active=mine&&p!=null&&!p.finished();remove.setMessage(Component.literal(sure==(wood?3:2)?"本当にやめる":"やめる"));remove.active=mine&&p!=null;show.active=p!=null;
-        }
-        void draw(GuiGraphicsExtractor g){
-            Place p=state().place(wood);g.fill(x,TOP,x+w,height-30,PANEL);g.text(font,name()+(p==null?"":"  "+p.x()+", "+p.y()+", "+p.z()),x+6,TOP+6,TEXT);
-            String text=p!=null?p.text():wood?"測量の縄で角から角を選ぶか、森の中に立って「ここに作る」を押します。":"測量の縄で角から角を選ぶか、掘りたい方を向いて「ここに作る」を押します。";int y=TOP+20;
-            for(var l:font.split(Component.literal(text),w-12)){if(y>TOP+52)break;g.text(font,l,x+6,y,p==null?DIM:p.paused()||p.finished()?GOLD:GOOD);y+=11;}
-        }
-    }
-    /** What the carpenters are at, and how far the village may grow by itself. */
-    private final class Growth {
-        private static final String[] NAMES={"進め方","家","倉庫","畑","住民の上限","残す原木","残す丸石","家の形","新しい住民","手伝い","鉄の道具","材料","木の種類"};
-        private static final int[] ORDER={Works.MODE,Works.REAL,Works.HOUSES,Works.STYLE,Works.STORES,Works.FIELDS,Works.LOGS,Works.STONES,Works.CAP,Works.GUESTS,Works.HELP,Works.IRON,Works.TREES};
-        int[] rules=new int[0];int sent;Button allow,elsewhere,refuse,show,clear,forget,needs;final Button[] orders=new Button[3],choices=new Button[ORDER.length];int w;
-        private DeskPayloads.Growth now(){return state().growth();}
-        private Button small(String s,int x,int y,int wide,Runnable r){return addRenderableWidget(Button.builder(Component.literal(s),b->r.run()).bounds(x,y,wide,19).build());}
-        private void decide(int what){sure=-1;DeskClient.ask(DeskPayloads.DECIDE,false,new int[]{what});}
-        /** Left goes on to the next choice, right back to the one before. */
-        private void change(int i,int by){if(rules.length==0)return;sure=-1;var of=new ArrayList<>(Works.CHOICES.get(i));if(i==Works.IRON&&(state().hall().known()>>Study.DIAMOND.ordinal()&1)==0){of.remove(Integer.valueOf(2));if(rules[i]==2)rules[i]=1;}if(i==Works.STYLE)for(var h:now().houses())of.add(h.style());rules[i]=of.get(Math.floorMod(of.indexOf(rules[i])+by,of.size()));sent=waited;DeskClient.ask(DeskPayloads.RULES,false,rules);tick();}
-        void init(){
-            w=(width-12)/2;int half=(w-12)/2,x=8,z=x+half+4,y=TOP+88;allow=small("許可する",x,y,half,()->decide(Planner.ALLOW));elsewhere=small("別の場所にする",z,y,half,()->decide(Planner.ELSEWHERE));
-            refuse=small("",x,y+21,half,()->{if(now().stage()==3&&sure!=9){sure=9;return;}decide(Planner.REFUSE);});show=small("場所を光らせる",z,y+21,half,()->{DeskClient.ask(DeskPayloads.SHOW_PLAN,false,new int[0]);onClose();});
-            int third=(w-16)/3;String[] names={"家を頼む","倉庫を頼む","畑を頼む"};for(int i=0;i<3;i++){int k=i;orders[i]=small(names[i],x+i*(third+4),y+42,third,()->DeskClient.ask(DeskPayloads.ORDER,false,new int[]{k}));}
-            clear=small("",x,y+63,w-8,()->DeskClient.ask(DeskPayloads.CLEAR_AREA,false,new int[0]));
-            for(int k=0;k<ORDER.length;k++){int i=ORDER[k];choices[k]=small("",12+w+k%2*(half+4),TOP+18+k/2*20,half,()->change(i,1));}
-            needs=small("材料の一覧",16+w+half,TOP+138,half,()->minecraft.gui.setScreen(new NeedScreen()));
-            forget=small("",12+w,TOP+158,w-8,()->{if(sure!=10){sure=10;return;}sure=-1;DeskClient.ask(DeskPayloads.FORGET,false,new int[]{rules[Works.STYLE]});sent=waited-31;});
-        }
-        private String house(int style){for(var h:now().houses())if(h.style()==style)return h.name();return null;}
-        boolean back(double x,double y){for(int k=0;k<ORDER.length;k++)if(choices[k]!=null&&choices[k].active&&choices[k].isMouseOver(x,y)){change(ORDER[k],-1);return true;}return false;}
-        private String word(int i){
-            int n=rules[i];return switch(i){case Works.MODE->n==Works.OFF?"頼んだ物だけ":n==Works.ASK?"許可してから":"自動";case Works.REAL->n==0?"原木と丸石":"見た目どおり";case Works.TREES->n==0?"見た目どおり":"ある木で";case Works.HOUSES,Works.STORES,Works.FIELDS->n>=Works.ENDLESS?"何軒でも":"あと"+Math.max(0,n-now().built()[i-Works.HOUSES])+" (全部で"+n+")";case Works.CAP->n==0?state().limit()+"人":n+"人";case Works.LOGS,Works.STONES->n+"個";case Works.STYLE->n<Design.STYLES.size()?Design.STYLES.get(n):house(n)==null?Design.STYLES.getFirst():house(n);case Works.GUESTS->n==0?"呼ばない":"来てよい";case Works.HELP->n==0?"しない":"する";case Works.IRON->n==0?"作らない":n==1||(state().hall().known()>>Study.DIAMOND.ordinal()&1)==0?"作る":"ダイヤも作る";default->n==0?"作らない":"作る";};
-        }
-        void tick(){
-            if(allow==null)return;var g=now();if(g.rules().length==Works.CHOICES.size()&&(rules.length==0||waited-sent>30))rules=g.rules().clone();boolean mine=state().mine();allow.active=mine&&g.stage()==1;elsewhere.active=mine&&(g.stage()==1||g.stage()==2);refuse.active=mine&&g.stage()>0;
-            refuse.setMessage(Component.literal(g.stage()==1?"今はいらない":sure==9?"本当にやめる":"やめる"));show.active=g.stage()>0||g.area();needs.active=!g.needs().isEmpty();for(Button b:orders)b.active=mine&&g.stage()<2;clear.setMessage(Component.literal(g.area()?"建ててよい範囲をなくす":"範囲は測量の縄で決められます"));clear.active=mine&&g.area();
-            String own=rules.length==0?null:house(rules[Works.STYLE]);forget.active=mine&&own!=null;forget.setMessage(Component.literal(own==null?"自分で建てた家は測量の縄で登録できます":sure==10?"本当に「"+own+"」の登録を消す":"「"+own+"」の登録を消す"));
-            for(int k=0;k<ORDER.length;k++){choices[k].active=mine&&rules.length>0;if(rules.length>0)choices[k].setMessage(Component.literal(NAMES[ORDER[k]]+": "+word(ORDER[k])));}
-        }
-        void draw(GuiGraphicsExtractor g){
-            g.fill(4,TOP,4+w,height-30,PANEL);g.fill(8+w,TOP,8+2*w,height-30,PANEL);g.text(font,"建築",10,TOP+6,TEXT);g.text(font,"どこまで進めてよいか",14+w,TOP+6,TEXT);int y=TOP+20,color=now().stage()==1?GOLD:now().stage()==0?DIM:GOOD;
-            for(var l:font.split(Component.literal(now().text()),w-12)){if(y>TOP+76)break;g.text(font,l,10,y,color);y+=11;}
-        }
-    }
-    private final Growth growth=new Growth();
-    /** The hall, the stage of the village, and what can be found out. */
-    private static Study chosen=Study.STOREYS;
-    private final class Hall {
-        int w;Button plan,stage,houses,stores,roads,begin,coins;final Button[] all=new Button[Study.ALL.size()];
-        private DeskPayloads.Hall now(){return state().hall();}
-        private Button small(String s,int x,int y,int wide,Runnable r){return addRenderableWidget(Button.builder(Component.literal(s),b->r.run()).bounds(x,y,wide,19).build());}
-        private boolean known(Study s){return (now().known()>>s.ordinal()&1)!=0;}
-        void init(){
-            w=(width-12)/2;int half=(w-12)/2,x=8,y=TOP+76;
-            plan=small("設計図を使って、この近くに建てる",x,y,w-8,()->{DeskClient.ask(DeskPayloads.HALL,false,new int[0]);});stage=small("",x,y+21,w-8,()->DeskClient.ask(DeskPayloads.STAGE,false,new int[0]));
-            houses=small("",x,y+42,w-8,()->DeskClient.ask(DeskPayloads.BETTER,false,new int[]{0}));stores=small("",x,y+63,w-8,()->DeskClient.ask(DeskPayloads.BETTER,false,new int[]{1}));
-            roads=small("",x,y+84,w-8,()->{int[] r=state().growth().rules().clone();if(r.length!=Works.CHOICES.size())return;r[Works.ROADS]=1-r[Works.ROADS];DeskClient.ask(DeskPayloads.RULES,false,r);});
-            for(Study s:Study.ALL){int i=s.ordinal();all[i]=addRenderableWidget(Button.builder(Component.empty(),b->{chosen=s;tick();}).bounds(12+w+i%2*(half+4),TOP+17+i/2*17,half,16).build());}
-            begin=small("",12+w,y+98,half,()->{if(now().now()>=0)DeskClient.ask(DeskPayloads.PAUSE_STUDY,false,new int[0]);else DeskClient.ask(DeskPayloads.STUDY,false,new int[]{chosen.ordinal(),0});});coins=small("",16+w+half,y+98,half,()->DeskClient.ask(DeskPayloads.STUDY,false,new int[]{chosen.ordinal(),1}));
-        }
-        private String mark(Study s){return known(s)?"済":now().now()==s.ordinal()?now().percent()[s.ordinal()]+"%":now().stage()<s.stage?Halls.STAGES[s.stage]+"で":now().percent()[s.ordinal()]>=0?"中断":"";}
-        private int[] have(){int at=0;for(Study s:Study.ALL){if(s==chosen)return java.util.Arrays.copyOfRange(now().have(),at,at+s.cost.size());at+=s.cost.size();}return new int[0];}
-        void tick(){
-            var n=now();boolean mine=state().mine(),ready=n.percent().length==Study.ALL.size();plan.active=mine&&n.plan();boolean up=n.stage()<n.level();stage.active=mine&&up;stage.setMessage(Component.literal(up?"「"+Halls.STAGES[n.stage()+1]+"」にする":"段階: "+Halls.STAGES[n.stage()]));
-            houses.active=mine&&n.houses()>0;houses.setMessage(Component.literal(n.houses()<0?"家を良くする (研究「二階建て」)":"近くの家を良くする (あと"+n.houses()+"軒)"));stores.active=mine&&n.stores()>0;stores.setMessage(Component.literal(n.stores()<0?"倉庫を良くする (研究「大きな倉庫」)":"近くの倉庫を良くする (あと"+n.stores()+"軒)"));
-            int[] r=state().growth().rules();boolean on=r.length>Works.ROADS&&r[Works.ROADS]==1;roads.active=mine&&known(Study.ROADS)&&r.length>0;roads.setMessage(Component.literal(!known(Study.ROADS)?"道を作る (研究「石畳の道」)":on?"道: 作る":"道: 作らない"));
-            for(Study s:Study.ALL){String m=ready?mark(s):"";all[s.ordinal()].setMessage(Component.literal(s.label+(m.isEmpty()?"":" "+m)));all[s.ordinal()].active=s!=chosen;}
-            int i=chosen.ordinal();boolean may=mine&&ready&&n.now()<0&&!known(chosen)&&n.stage()>=chosen.stage,paid=ready&&n.percent()[i]>=0;boolean enough=true;int k=0;int[] have=ready?have():new int[0];if(ready)for(int need:chosen.cost.values())enough&=have[k++]>=need;
-            begin.setMessage(Component.literal(n.now()>=0?"研究を中断する":paid&&!known(chosen)?"続きを始める":"材料で始める"));begin.active=n.now()>=0?mine:may&&(paid||enough);coins.setMessage(Component.literal(ready?n.price()[i]+"コインで":""));coins.active=may&&!paid;
-        }
-        void draw(GuiGraphicsExtractor g){
-            g.fill(4,TOP,4+w,height-30,PANEL);g.fill(8+w,TOP,8+2*w,height-30,PANEL);g.text(font,"集会所",10,TOP+6,TEXT);g.text(font,"研究",14+w,TOP+6,TEXT);var n=now();int y=TOP+18;
-            for(var l:font.split(Component.literal(n.text()),w-12)){if(y>TOP+66)break;g.text(font,l,10,y,n.stage()<n.level()?GOLD:GOOD);y+=11;}
-            if(n.percent().length!=Study.ALL.size())return;y=TOP+106;for(var l:font.split(Component.literal(chosen.about),w-14)){if(y>TOP+138)break;g.text(font,l,14+w,y,TEXT);y+=11;}
-            int x=12+w;y=TOP+141;int[] have=have();int k=0;for(var e:chosen.cost.entrySet()){int h=have[k++];g.fakeItem(new ItemStack(e.getKey()),x,y);String s=h+"/"+e.getValue();g.text(font,s,x+17,y+5,h>=e.getValue()?GOOD:BAD);x+=23+font.width(s);}
-            g.text(font,"学者1人で"+chosen.days+"日ほど"+(n.stage()<chosen.stage?"。"+Halls.STAGES[chosen.stage]+"で研究できます":""),14+w,TOP+161,DIM);
-        }
-    }
-    private final Hall hall=new Hall();
+    private Plate plate(int x,int y,int w,String s,Runnable r){return addRenderableWidget(new Plate(x,y,w,H,Tr.text(s),b->r.run()));}
     @Override protected void init(){
-        for(int i=0;i<6;i++){int k=i;pages[i]=addRenderableWidget(Button.builder(Component.literal(PAGES[i]),b->turn(k)).bounds(4+i*44,4,42,20).build());pages[i].active=i!=page;}
-        addRenderableWidget(Button.builder(Component.literal("とじる"),b->onClose()).bounds(width-54,4,50,20).build());call=build=raids=suit=friends=goods=null;
-        if(page==VILLAGE){
-            call=addRenderableWidget(Button.builder(Component.literal("最初の住民を呼ぶ"),b->DeskClient.ask(DeskPayloads.CALL,false,new int[0])).bounds(8,TOP+34,116,20).build());
-            build=addRenderableWidget(Button.builder(Component.literal("最初の建物を建てる"),b->DeskClient.ask(DeskPayloads.BUILD,false,new int[0])).bounds(128,TOP+34,116,20).build());
-            friends=addRenderableWidget(Button.builder(Component.empty(),b->minecraft.gui.setScreen(new FriendScreen())).bounds(split()+8,height-94,width-split()-16,19).build());
-            goods=addRenderableWidget(Button.builder(Component.literal("作る物を決める"),b->minecraft.gui.setScreen(new MakeScreen())).bounds(split()+8,height-73,width-split()-16,19).build());
-            raids=addRenderableWidget(Button.builder(Component.empty(),b->{int[] r=state().growth().rules().clone();if(r.length!=Works.CHOICES.size())return;r[Works.RAIDS]=(r[Works.RAIDS]+1)%Works.CHOICES.get(Works.RAIDS).size();DeskClient.ask(DeskPayloads.RULES,false,r);}).bounds(split()+8,height-52,width-split()-16,19).build());
+        menu.clear();on=null;entries.clear();
+        if(state().village()<0){String c=Tr.of("とじる");int w=wide(c)+12;button(c,width-4-w,4,w,20,this::onClose);name=null;return;}
+        name=plate(M,M,60,"",()->{if(menu.isEmpty()||on!=null)towns();else shut();}).arrow(1);settings=plate(M,M,Plate.wide(Tr.show(NAMES[SETTINGS]),false,false),NAMES[SETTINGS],()->go(SETTINGS));
+        people=plate(0,M,20,"",()->go(PEOPLE)).icon(PEOPLE);coins=plate(0,M,20,"",()->go(TRADE)).icon(TRADE).color(GOLD);food=plate(0,M,20,"",()->go(STORE)).icon(STORE);
+        before=plate(M,height/2-7,40,"",()->visit(-1)).arrow(2);after=plate(0,height/2-7,40,"",()->visit(1)).arrow(3);
+        for(int i=PEOPLE;i<=LAST;i++){int k=i-1,to=i,w=column();entries.add(plate(M+k%2*(w+GAP),height-M-3*H-2*GAP+k/2*(H+GAP),w,NAMES[i],()->go(to)).icon(i));}
+        news=plate(0,0,20,Tr.of("ニュース"),()->go(NEWS));news.back=0;
+        call=button(Tr.of("最初の住民を呼ぶ"),0,0,20,20,()->DeskClient.ask(DeskPayloads.CALL,false,new int[0]));build=button("",0,0,20,20,()->DeskClient.ask(DeskPayloads.BUILD,false,new int[0]));move=button(Tr.of("元の村から2人呼ぶ"),0,0,20,20,()->DeskClient.ask(DeskPayloads.MOVE,false,new int[0]));buttons();
+    }
+    @Override void build(){}
+    @Override public void onClose(){minecraft.gui.setScreen(null);}
+    /** Villages which can be looked at from here, always in the same order. */
+    private static List<Town> all(){return state().more().towns();}
+    private static int here(){for(int i=0;i<all().size();i++)if(all().get(i).id()==state().village())return i;return 0;}
+    private static Town next(int by){return all().get(Math.floorMod(here()+by,all().size()));}
+    private void visit(int by){if(all().size()>1)visit(next(by));}
+    private void visit(Town t){shut();DeskClient.state=DeskClient.state.silent();DeskClient.visit(t.id());}
+    private static String number(long n){return String.format(Locale.ROOT,"%,d",n);}
+    private static String days(int tenths){return tenths<0?Tr.of("食料 %s食",state().meals()):tenths<100?Tr.of("食料 %s日分",tenths<10?"0."+tenths:tenths/10):tenths>=1000?Tr.of("食料 %s日分","99+"):Tr.of("食料 %s日分",tenths/10);}
+    private void set(Plate p,String s,int x){p.setMessage(Tr.text(s));p.setWidth(Plate.wide(Tr.show(s),p.icon>=0,p.arrow!=0));if(x>=0)p.setX(x);}
+    @Override void buttons(){
+        State s=state();if((name==null)!=(s.village()<0)){rebuildWidgets();return;}if(name==null)return;Sight v=s.sight();
+        set(name,Tr.of("コア村 #%s  %s",s.village(),Halls.STAGES[Math.clamp(s.hall().stage(),0,2)]),M);settings.setX(M+name.getWidth()+GAP);
+        food.color=v.food()>=0&&v.food()<10?BAD:v.food()>=0&&v.food()<20?GOLD:TEXT;set(food,days(v.food()),-1);food.setX(width-M-food.getWidth());set(coins,number(v.coins()),-1);coins.setX(food.getX()-GAP-coins.getWidth());
+        set(people,Tr.of("%s/%s人",s.people().size(),s.limit())+(s.coming()>0?Tr.of(" (あと%s人来ます)",s.coming()):""),-1);people.setX(coins.getX()-GAP-people.getWidth());
+        boolean more=all().size()>1;before.setVisible(more&&all().size()>2);after.setVisible(more);if(more){set(before,Tr.of("村 #%s",next(-1).id()),M);set(after,Tr.of("村 #%s",next(1).id()),-1);after.setX(width-M-after.getWidth());}
+        call.setVisible(s.mine()&&s.call());build.setVisible(s.mine()&&s.missing()!=0);move.setVisible(s.mine()&&s.more().home()!=0&&s.people().size()+s.coming()<s.limit());build.setMessage(Tr.text(s.more().home()!=0?Tr.of("最初の建物 (1つ200コイン)"):Tr.of("最初の建物を建てる")));
+        int y=height-M-20;for(Button b:List.of(build,call,move))if(b.isVisible()){int w=Math.max(100,font.width(b.getMessage())+12);b.setWidth(w);b.setX(middle()-w/2);b.setY(y);y-=22;}
+        news.setX(newsX()+1);news.setY(newsY()+1);news.setWidth(wide(Tr.of("ニュース"))+8);
+        // A menu goes away with what it was for.
+        if(on!=null&&v.buildings().stream().noneMatch(b->java.util.Arrays.equals(b.box(),on.box())))shut();
+    }
+    /** Each of the six buttons is as wide as the longest of their names needs. */
+    private int column(){int w=53;for(int i=PEOPLE;i<=LAST;i++)w=Math.max(w,Plate.wide(Tr.show(NAMES[i]),true,false));return w;}
+    /** Between the six buttons and the news. */
+    private int middle(){return (M+2*column()+GAP+newsX())/2;}
+    private int newsW(){return Math.clamp(width*34/100,126,190);}
+    private int newsX(){return width-M-newsW();}
+    private List<net.minecraft.util.FormattedCharSequence> tip(){String t=state().more().next();if(t.isEmpty())return List.of();var l=font.split(Tr.text(t),newsW()-8);return l.size()>5?l.subList(0,5):l;}
+    private int tipH(){int n=tip().size();return n==0?0:n*10+5;}
+    private int newsY(){int t=tipH();return height-M-t-(t==0?0:GAP)-38;}
+
+    // ---- the list on the picture ----
+    private void shut(){for(Plate p:menu)removeWidget(p);menu.clear();on=null;}
+    private void open(Building b,String title,String note,List<Line> lines,int x,int y){
+        shut();on=b;this.title=title;this.note=note;menuW=Math.max(84,wide(title)+(note.isEmpty()?0:wide(note)+10)+10);for(Line l:lines)menuW=Math.max(menuW,wide(l.text)+10);int h=14+lines.size()*H;menuX=Math.clamp(x,M,Math.max(M,width-M-menuW));menuY=Math.clamp(y,M+H+GAP,Math.max(M+H+GAP,height-M-h));
+        for(int i=0;i<lines.size();i++){Line l=lines.get(i);Plate p=new Plate(menuX,menuY+14+i*H,menuW,H,Tr.text(l.text),q->l.go.run());p.back=0;menu.add(addWidget(p));}
+    }
+    private void towns(){
+        List<Line> l=new ArrayList<>();int most=Math.max(1,(height-60)/H),from=Math.clamp(here()-most/2,0,Math.max(0,all().size()-most));for(Town t:all().subList(from,Math.min(all().size(),from+most)))l.add(new Line((t.id()==state().village()?"> ":"")+Tr.of("コア村 #%s  %s人",t.id(),t.people())+(t.same()?"":Tr.of(" (手伝い)")),()->{if(t.id()==state().village())shut();else visit(t);}));
+        open(null,Tr.of("見る村を選ぶ"),"",l,M,M+H+GAP);
+    }
+    private void light(Building b){DeskClient.ask(DeskPayloads.LIGHT,false,b.box());onClose();}
+    private void press(Building b,int x,int y){
+        List<Line> l=new ArrayList<>();boolean may=mine();String note="";
+        switch(b.kind()){
+            case Building.HOUSE->{note=Tr.of("住む人 %s/%s",b.who().size(),b.room());if(!b.who().isEmpty())l.add(new Line(Tr.of("住む人を見る"),()->{PeopleScreen.only(b.who());go(PEOPLE);}));if(may&&b.better())l.add(better(b,Tr.of("家を良くする")));}
+            case Building.STORE->{l.add(new Line(Tr.of("中身を見る"),()->go(STORE)));if(may&&b.better())l.add(better(b,Tr.of("倉庫を良くする")));}
+            case Building.HALL->{note=Halls.STAGES[Math.clamp(state().hall().stage(),0,2)];l.add(new Line(Tr.of("研究を見る"),()->go(STUDIES)));l.add(new Line(Tr.of("村の段階を見る"),()->go(HALL)));}
+            case Building.PORT,Building.POST->l.add(new Line(Tr.of("交易を見る"),()->go(TRADE)));
+            case Building.PLAN->{l.add(new Line(Tr.of("建築を見る"),()->go(BUILDINGS)));if(!state().growth().needs().isEmpty())l.add(new Line(Tr.of("材料の一覧"),()->minecraft.gui.setScreen(new NeedScreen())));}
+            case Building.PIT,Building.WOOD->{var p=state().place(b.kind()==Building.WOOD);if(p!=null&&p.paused())note=Tr.of("休み");l.add(new Line(Tr.of("決まりを変える"),()->go(WORK)));if(may&&p!=null&&!p.finished())l.add(new Line(p.paused()?Tr.of("再開する"):Tr.of("休みにする"),()->{shut();DeskClient.ask(DeskPayloads.PAUSE,b.kind()==Building.WOOD,new int[0]);}));}
+            case Building.CORE->l.add(new Line(Tr.of("村のようすを見る"),()->go(SETTINGS)));
+            default->{}
         }
-        if(page==PEOPLE)suit=addRenderableWidget(Button.builder(Component.literal("得意な人に任せる"),b->{if(sure!=9){sure=9;b.setMessage(Component.literal("入れ替えますか？"));return;}sure=-1;b.setMessage(Component.literal("得意な人に任せる"));DeskClient.ask(DeskPayloads.SUIT,false,new int[0]);}).bounds(width-94,TOP+2,86,14).build());
-        if(page==PLACES)for(Half h:halves)h.init();
-        if(page==BUILDINGS)growth.init();if(page==STUDIES)hall.init();
-        if(page==TRADE)addRenderableWidget(Button.builder(Component.literal("地図で選ぶ"),b->minecraft.gui.setScreen(new MapScreen())).bounds(8,height-52,80,20).build());
-        buttons();
+        l.add(new Line(Tr.of("場所を光らせる"),()->light(b)));open(b,b.label(),note,l,x,y);
     }
-    private void buttons(){
-        State s=state();for(int i=1;i<6;i++)pages[i].active=i!=page&&s.village()>=0;
-        if(suit!=null)suit.setVisible(s.mine()&&s.people().size()>1);
-        if(call!=null){friends.setVisible(!s.friends().isEmpty());friends.setMessage(Component.literal("手伝う人: "+s.friends().stream().filter(f->f.helps()).count()+"人"));call.setVisible(s.mine()&&s.call());build.setVisible(s.mine()&&s.missing()!=0);build.setX(call.isVisible()?128:8);int[] r=s.growth().rules();boolean known=r.length==Works.CHOICES.size();raids.setVisible(s.village()>=0);goods.setVisible(s.village()>=0);raids.active=s.mine()&&known;raids.setMessage(Component.literal("襲撃: "+(known?kinhaven.raid.Might.NAMES[r[Works.RAIDS]]:"")));}if(page==PLACES&&halves[0].place!=null)for(Half h:halves)h.tick();if(page==BUILDINGS)growth.tick();if(page==STUDIES)hall.tick();
+    private Line better(Building b,String s){return new Line(s,()->{shut();DeskClient.ask(DeskPayloads.BETTER,false,new int[]{b.kind(),b.box()[0],b.box()[1],b.box()[2]});});}
+    /** The building under this place, the smallest where several are. */
+    private Building at(double x,double y){
+        int[] p=VIEW.at(x,y);if(p==null)return null;Building best=null;int size=Integer.MAX_VALUE;
+        for(Building b:state().sight().buildings()){int[] q=b.box();int edge=b.kind()==Building.PIT||b.kind()==Building.WOOD?0:1;if(p[0]<q[0]-edge||p[0]>q[3]+edge||p[2]<q[2]-edge||p[2]>q[5]+edge)continue;int n=(q[3]-q[0]+1)*(q[5]-q[2]+1);if(n<size){size=n;best=b;}}return best;
     }
-    @Override public void tick(){if(++waited%20==0)DeskClient.ask(DeskPayloads.LOOK,false,new int[0]);buttons();}
-    private int rows(){return Math.max(1,(height-34-TOP-16)/ROW);}
-    private int length(){return page==PEOPLE?Math.max(0,state().people().size()-rows()):page==VILLAGE?Math.max(0,words().size()-(height-34-linesTop())/10):0;}
-    @Override public boolean mouseScrolled(double x,double y,double sideways,double up){first=Math.clamp(first-(int)Math.signum(up)*(page==VILLAGE?3:1),0,length());return true;}
-    private int roleX(){return width*27/100;}
+    /** For tests: where on the screen the first building of this kind is, or null. */
+    public double[] find(int kind){for(Building b:state().sight().buildings())if(b.kind()==kind){int[] q=b.box();for(int up=0;up<14;up++){double[] p=VIEW.place((q[0]+q[3]+1)/2.0,q[1]+up,(q[2]+q[5]+1)/2.0);if(at(p[0],p[1])==b)return p;}}return null;}
+    public boolean seen(){return VIEW.seen();}
+    /** For tests: the words of the open list, and where one of them is. */
+    public List<String> menu(){return menu.stream().map(b->b.getMessage().getString()).toList();}
+    public double[] line(int i){return new double[]{menu.get(i).getX()+10,menu.get(i).getY()+5};}
+    private boolean over(double x,double y){return !menu.isEmpty()&&x>=menuX&&x<menuX+menuW&&y>=menuY&&y<menuY+14+menu.size()*H;}
+    /** Where words stand, the picture is not pressed. */
+    private boolean words(double x,double y){return x>=newsX()&&y>=newsY()&&x<width-M&&y<height-M;}
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice){
-        if(page==PEOPLE&&state().mine()){int i=(int)Math.floor((e.y()-TOP-16)/ROW);if(i>=0&&i<rows()&&first+i<state().people().size()&&e.x()>=roleX()-3&&e.x()<roleX()+53){Person p=state().people().get(first+i);DeskClient.role(p.id(),(p.role()+(e.button()==com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT?Role.values().length-1:1))%Role.values().length);minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK));return true;}}
-        if(page==BUILDINGS&&e.button()==com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT&&growth.back(e.x(),e.y())){minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK));return true;}
-        if(page==TRADE){int i=(int)Math.floor((e.y()-TOP-30)/ROW);if(i>=0&&i<state().remotes().size()&&e.x()>=4&&e.x()<width-4&&TOP+30+i*ROW<height-56){minecraft.gui.setScreen(new TradeScreen(state().remotes().get(i).id()));return true;}}return super.mouseClicked(e,twice);
+        if(name==null)return super.mouseClicked(e,twice);down=false;
+        if(over(e.x(),e.y())){for(Plate p:List.copyOf(menu))if(p.mouseClicked(e,twice))return true;return true;}
+        if(!menu.isEmpty()){boolean own=name.isMouseOver(e.x(),e.y());if(!own){shut();return true;}}
+        if(super.mouseClicked(e,twice))return true;
+        if(words(e.x(),e.y())){click();if(e.y()>=newsY()+40&&tipH()>0){if(state().more().page()!=VILLAGE)go(state().more().page());}else go(NEWS);return true;}
+        down=true;moved=false;downX=e.x();downY=e.y();return true;
     }
-    private int linesTop(){return TOP+(call!=null&&(call.isVisible()||build.isVisible())?60:34);}
-    private int split(){return width*68/100;}
-    private List<FormattedCharSequence> words(){List<FormattedCharSequence> out=new ArrayList<>();for(String s:state().lines())out.addAll(font.split(Component.literal(s),split()-22));return out;}
-    @Override public void extractBackground(GuiGraphicsExtractor g){g.fill(0,0,width,height,BACK);}
-    private void right(GuiGraphicsExtractor g,String s,int x,int y,int color){g.text(font,s,x-font.width(s),y,color);}
+    @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){if(!down)return super.mouseDragged(e,dx,dy);if(!moved&&Math.hypot(e.x()-downX,e.y()-downY)<3)return true;moved=true;VIEW.drag(dx,dy,width);return true;}
+    @Override public boolean mouseReleased(MouseButtonEvent e){if(!down)return super.mouseReleased(e);down=false;if(!moved){Building b=at(e.x(),e.y());if(b!=null){click();press(b,(int)e.x()+4,(int)e.y()+4);}}return true;}
+    @Override public boolean mouseScrolled(double x,double y,double sideways,double up){if(name==null)return false;shut();VIEW.zoom((int)Math.signum(up),width);return true;}
+
+    // ---- drawing ----
+    @Override public void extractBackground(GuiGraphicsExtractor g){if(name==null){g.fill(0,0,width,height,BACK);return;}Sight v=state().sight();VIEW.look(v.x(),v.y(),v.z(),v.radius());VIEW.draw(g,width,height);}
+    private void centre(GuiGraphicsExtractor g,String s,int y,int back,int color){String t=cut(s,width-40);int w=font.width(t)+12;g.fill((width-w)/2,y,(width+w)/2,y+14,back);g.text(font,t,(width-w)/2+6,y+3,color);}
     @Override public void extractRenderState(GuiGraphicsExtractor g){
-        State s=state();told=false;
-        if(s.village()<0){int y=TOP+10;for(String t:new String[]{"ここには、まだ村がありません。","村コア (板材8枚でチェスト1個を囲んで作る) を地面に置くと、","最初の住民が来て、村が始まります。"}){g.text(font,t,12,y,TEXT);y+=14;}}
-        else switch(page){
-            case VILLAGE->village(g,s);
-            case PEOPLE->people(g,s,(int)minecraft.mouseHandler.getScaledXPos(minecraft.getWindow()),(int)minecraft.mouseHandler.getScaledYPos(minecraft.getWindow()));
-            case PLACES->{for(Half h:halves)h.draw(g);}
-            case BUILDINGS->growth.draw(g);
-            case STUDIES->hall.draw(g);
-            default->trade(g,s);
-        }
-        if(!s.answer().isEmpty()&&!told){var l=font.split(Component.literal(s.answer()),width-16);for(int i=0;i<Math.min(2,l.size());i++)g.text(font,l.get(i),8,height-24+i*11,s.done()?GOOD:BAD);}super.extractRenderState(g);
+        State s=state();int mx=(int)minecraft.mouseHandler.getScaledXPos(minecraft.getWindow()),my=(int)minecraft.mouseHandler.getScaledYPos(minecraft.getWindow());
+        if(name==null){int y=TOP+10;for(String t:new String[]{Tr.of("ここには、まだ村がありません。"),Tr.of("村コア (板材8枚でチェスト1個を囲んで作る) を地面に置くと、"),Tr.of("最初の住民が来て、村が始まります。")}){g.text(font,Tr.show(t),12,y,TEXT);y+=14;}
+            // The recipe, as on a crafting table.
+            y+=6;for(int i=0;i<9;i++){int x=12+i%3*20,z=y+i/3*20;g.fill(x,z,x+18,z+18,PANEL);g.fakeItem(new ItemStack(i==4?net.minecraft.world.item.Items.CHEST:net.minecraft.world.item.Items.OAK_PLANKS),x+1,z+1);}g.text(font,"→",80,y+25,TEXT);g.fill(96,y+20,114,y+38,PANEL);g.fakeItem(new ItemStack(CoreContent.CORE_ITEM),97,y+21);superRender(g);return;}
+        if(!VIEW.seen())centre(g,Tr.of("この村の図は、近くへ行くと描かれます。"),height/2-20,ALWAYS,DIM);
+        boolean free=menu.isEmpty()&&!moved&&!words(mx,my)&&children().stream().noneMatch(c->c.isMouseOver(mx,my));Building b=on!=null?on:free?at(mx,my):null;if(b!=null){VIEW.outline(g,width,height,b.box(),0xF0FFD34D);if(on==null){int w=wide(b.label())+8,x=Math.min(mx+8,width-w-2),y=Math.max(2,my-14);g.fill(x,y,x+w,y+13,ALWAYS);g.text(font,Tr.show(b.label()),x+4,y+3,TEXT);}}
+        // What cannot wait stands in the middle above, the answer to what was pressed under it.
+        int y=M+H+6;if(!s.sight().urgent().isEmpty()){centre(g,s.sight().urgent(),y,URGENT,0xFFFFFFFF);y+=17;}
+        if(!s.answer().isEmpty())for(var l:font.split(Tr.text(s.answer()),Math.min(width-60,300))){int w=font.width(l)+10;g.fill((width-w)/2,y,(width+w)/2,y+12,ALWAYS);g.text(font,l,(width-w)/2+5,y+2,s.done()?GOOD:BAD);y+=12;}
+        int x=newsX(),w=newsW(),top=newsY();g.fill(x,top,x+w,top+38,words(mx,my)&&my<top+38?0xC4182430:Plate.BAND);var list=s.sight().news();if(s.sight().fresh()>0)right(g,Tr.of("新しい物 %s件",s.sight().fresh()),x+w-4,top+4,NEW);
+        if(list.isEmpty())g.text(font,Tr.show(Tr.of("まだ何もありません")),x+4,top+16,DIM);
+        // Two lines: the latest in full if it needs both, or else the latest two.
+        int n=0;for(var one:list){var l=font.split(Tr.text(one.text()),w-8);if(n>0&&l.size()>1){g.text(font,cut(one.text(),w-8),x+4,top+26,one.fresh()?TEXT:DIM);break;}for(int i=0;i<l.size()&&n<2;i++)g.text(font,l.get(i),x+4,top+16+n++*10,one.fresh()?TEXT:DIM);if(n>=2)break;}
+        var tip=tip();if(!tip.isEmpty()){int t=top+38+GAP;g.fill(x,t,x+w,t+tipH(),words(mx,my)&&my>=t?0xC4182430:Plate.BAND);for(int i=0;i<tip.size();i++)g.text(font,tip.get(i),x+4,t+3+i*10,GOLD);}
+        superRender(g);if(menu.isEmpty())return;
+        g.nextStratum();g.fill(menuX,menuY,menuX+menuW,menuY+14+menu.size()*H,MENU);g.text(font,Tr.show(title),menuX+4,menuY+3,GOLD);if(!note.isEmpty())right(g,note,menuX+menuW-4,menuY+3,DIM);for(Plate p:menu)p.extractRenderState(g);
     }
-    private void village(GuiGraphicsExtractor g,State s){
-        int mid=split();g.fill(4,TOP,mid,height-30,PANEL);g.fill(mid+4,TOP,width-4,height-30,PANEL);g.text(font,"コア村 #"+s.village()+"  "+s.owner()+"の村",10,TOP+6,TEXT);
-        String people="住民 "+s.people().size()+"/"+s.limit()+"人"+(s.coming()>0?" (あと"+s.coming()+"人来ます)":"")+"  空きベッド "+s.beds()+"  食べ物 "+s.meals()+"食";g.text(font,font.plainSubstrByWidth(people,mid-16),10,TOP+20,s.people().isEmpty()&&s.coming()==0?GOLD:GOOD);
-        int y=linesTop();var l=words();first=Math.min(first,length());for(int i=first;i<l.size()&&y+10<=height-32;i++,y+=10)g.text(font,l.get(i),10,y,DIM);
-        g.text(font,"倉庫",mid+10,TOP+6,TEXT);y=TOP+20;if(s.stock().isEmpty())for(var t:font.split(Component.literal("倉庫の登録札でチェストを右クリックすると、倉庫になります。"),width-mid-18)){g.text(font,t,mid+10,y,DIM);y+=11;}
-        for(Stock k:s.stock()){if(y+16>height-(s.friends().isEmpty()?75:96))break;Identifier id=Identifier.tryParse(k.item());var item=id==null?null:BuiltInRegistries.ITEM.getOptional(id).orElse(null);if(item==null)continue;ItemStack stack=new ItemStack(item);g.fakeItem(stack,mid+8,y-4);String n=Integer.toString(k.count());right(g,n,width-10,y,TEXT);g.text(font,font.plainSubstrByWidth(stack.getHoverName().getString(),width-mid-44-font.width(n)),mid+28,y,DIM);y+=16;}
-    }
-    private void people(GuiGraphicsExtractor g,State s,int mx,int my){
-        g.fill(4,TOP,width-4,height-30,PANEL);int r=roleX(),a=width*53/100,b=width*61/100,c=width*69/100;g.text(font,"名前",12,TOP+5,DIM);g.text(font,"担当",r,TOP+5,DIM);g.text(font,"道具",r+58,TOP+5,DIM);g.text(font,"元気",a,TOP+5,DIM);g.text(font,"満腹",b,TOP+5,DIM);g.text(font,"今",c,TOP+5,DIM);first=Math.min(first,length());
-        if(s.people().isEmpty())g.text(font,s.coming()>0?"もうすぐ来ます。":"住民はまだいません。「村」のページから呼べます。",12,TOP+20,GOLD);
-        int at=(int)Math.floor((my-TOP-16)/(double)ROW);Person over=at>=0&&at<rows()&&first+at<s.people().size()&&mx>=4&&mx<width-4?s.people().get(first+at):null;
-        if(over!=null&&over.race()>=0&&(s.answer().isEmpty()||mx<r-3||mx>r+53)){var race=kinhaven.resident.Race.of(over.race());told=true;int has=over.comfort(),n=Integer.bitCount(has);g.fill(4,height-28,width-4,height-2,BACK);
-            g.text(font,race.label+"  得意: "+kinhaven.work.Vigor.jobs(race)+"  寝床: "+"★".repeat(n)+"☆".repeat(3-n)+(n==3?"":" ("+String.join("、",java.util.stream.Stream.of((has&1)==0?"広さ":"",(has&2)==0?"明かり":"",(has&4)==0?"飾り2種類":"").filter(x->!x.isEmpty()).toList())+"が足りない)"),8,height-25,TEXT);
-            g.text(font,font.plainSubstrByWidth("好物: "+kinhaven.work.Vigor.foods(race)+(over.treat()?"  今日は食べました":"  倉庫にあれば、1日に1個食べます"),width-16),8,height-13,over.treat()?GOOD:DIM);
-        }else if(s.answer().isEmpty())g.text(font,"担当を押すと変わります。人を指すと、得意な仕事と好物が出ます。緑の担当は、得意な仕事です。",8,height-24,DIM);
-        for(int i=0;i<rows()&&first+i<s.people().size();i++){Person p=s.people().get(first+i);int y=TOP+20+i*ROW;g.text(font,font.plainSubstrByWidth(p.name()+(p.child()?" (子供)":""),r-18),12,y,TEXT);
-            if(s.mine())g.fill(r-3,y-4,r+53,y+10,0xFF3A3F48);boolean born=p.race()>=0&&kinhaven.work.Vigor.gifted(kinhaven.resident.Race.of(p.race()),Role.values()[p.role()]);g.text(font,Role.values()[p.role()].label,r+1,y-1,p.role()==0?DIM:born?GOOD:GOLD);Identifier id=Identifier.tryParse(p.tool());var item=p.tool().isEmpty()||id==null?null:BuiltInRegistries.ITEM.getOptional(id).orElse(null);if(item!=null){g.fakeItem(new ItemStack(item),r+56,y-5);g.text(font,p.left()+"%",r+74,y,p.left()<15?BAD:DIM);}
-            g.text(font,p.child()?"":"+"+p.vigor()+"%",a,y,p.vigor()>=30?GOOD:TEXT);g.text(font,Integer.toString(p.fullness()),b,y,p.fullness()<=10?BAD:TEXT);g.text(font,font.plainSubstrByWidth(p.doing(),width-c-10),c,y,DIM);}
-    }
-    private void trade(GuiGraphicsExtractor g,State s){
-        g.fill(4,TOP,width-4,height-30,PANEL);g.text(font,"隊商を送る村を選んでください。近い順です。",12,TOP+6,TEXT);if(s.remotes().isEmpty())g.text(font,"取り引きできる村がありません。",12,TOP+30,DIM);int i=0;
-        for(Remote r:s.remotes()){int y=TOP+30+i++*ROW;if(y>=height-56)break;g.fill(8,y,width-8,y+ROW-2,0x20FFFFFF);g.text(font,kinhaven.map.client.MapClient.village(r.id()),14,y+3,TEXT);g.text(font,"X "+r.x()+"  Z "+r.z(),width*35/100,y+3,DIM);right(g,r.far()+"ブロック",width-14,y+3,DIM);}
-    }
+    private void superRender(GuiGraphicsExtractor g){super.extractRenderState(g);}
 }

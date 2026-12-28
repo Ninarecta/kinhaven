@@ -1,5 +1,6 @@
 package kinhaven.work;
 
+import kinhaven.Tr;
 import kinhaven.core.CoreVillage;
 import kinhaven.work.Sites.Site;
 import java.util.ArrayList;
@@ -89,7 +90,7 @@ public final class Tunnel {
             Site n=new Site(v.id,new BlockPos(p[0],y,p[1]),false,Direction.NORTH);n.shaft=new int[]{p[0],p[1],y};n.area=new int[]{x0,z0,area[2],area[3],y,0};n.deep=deep;n.layer=1;
             boolean free=true;for(int i=1;i<=Math.min(64,last(l,n)*LAP)&&free;i++)free=check(l,n,step(n,i))==CLEAR;if(free)return n;
         }
-        return shallow?"ここは地面の下が浅く、坑道は掘れません (平らなだけのワールドには、石の層がありません)。":"坑道の入口にする場所がありません。建物や水のない、7×7ほどの地面が要ります。";
+        return shallow?Tr.of("ここは地面の下が浅く、坑道は掘れません (平らなだけのワールドには、石の層がありません)。"):Tr.of("坑道の入口にする場所がありません。建物や水のない、7×7ほどの地面が要ります。");
     }
     /** The level of the ground, when a stair can begin here. */
     private static int mouth(ServerLevel l,int sx,int sz,Map<BlockPos,Boolean> trees){
@@ -260,9 +261,9 @@ public final class Tunnel {
     public static List<String> faults(ServerLevel l,Site n){
         List<String> out=new ArrayList<>();int layer=n.layer;int most=layer-1;
         n.layer=most;for(int k=1;k<=most;k++){Level all=new Level(n,k);for(Unit u:all.units)for(int y=0;y<HIGH;y++){
-            BlockPos p=u.foot.above(y);BlockState s=l.getBlockState(p);if(!s.getFluidState().isEmpty())out.add("水か溶岩 "+p.toShortString());if(!s.isAir()&&!ours(s)&&!s.is(Blocks.OAK_FENCE)&&!s.is(Blocks.OAK_PLANKS))out.add("残り "+p.toShortString()+" "+Goods.block(s.getBlock()));
-            if(y==0&&!l.getBlockState(p.below()).isFaceSturdy(l,p.below(),Direction.UP))out.add("床がない "+p.toShortString());
-            for(Direction d:Direction.values()){BlockPos q=p.relative(d);if(!inside(n,q)&&!sky(l,q)&&l.getBlockState(q).getCollisionShape(l,q).isEmpty())out.add("壁がない "+q.toShortString());}
+            BlockPos p=u.foot.above(y);BlockState s=l.getBlockState(p);if(!s.getFluidState().isEmpty())out.add(Tr.of("水か溶岩 %s",p.toShortString()));if(!s.isAir()&&!ours(s)&&!s.is(Blocks.OAK_FENCE)&&!s.is(Blocks.OAK_PLANKS))out.add(Tr.of("残り %s %s",p.toShortString(),Goods.block(s.getBlock())));
+            if(y==0&&!l.getBlockState(p.below()).isFaceSturdy(l,p.below(),Direction.UP))out.add(Tr.of("床がない %s",p.toShortString()));
+            for(Direction d:Direction.values()){BlockPos q=p.relative(d);if(!inside(n,q)&&!sky(l,q)&&l.getBlockState(q).getCollisionShape(l,q).isEmpty())out.add(Tr.of("壁がない %s",q.toShortString()));}
         }}
         n.layer=layer;return out;
     }
@@ -279,9 +280,9 @@ public final class Tunnel {
     public static String climb(ServerLevel l,Site n,kinhaven.resident.Resident r){
         int layer=n.layer;StringBuilder s=new StringBuilder();for(int k=1;k<layer;k++){
             Level all=new Level(n,k);BlockPos far=null;for(Unit u:all.units.subList(LAP,all.units.size()))if(u.middle&&l.getBlockState(u.foot).getCollisionShape(l,u.foot).isEmpty()&&l.getBlockState(u.foot).isAir()&&l.getBlockState(u.foot.above()).isAir())far=u.foot;
-            if(far==null){s.append(" 段").append(k).append(" なし");continue;}Vec3 at=Vec3.atBottomCenterOf(far);int legs=0;boolean ok=true;
-            while(ok&&legs<40){Leg g=way(l,at,station(n,0).offset(-1,0,0));if(g.to().equals(station(n,0).offset(-1,0,0)))break;r.snapTo(at.x,at.y,at.z);r.setOnGround(true);var p=r.getNavigation().createPath(g.to(),0);ok=p!=null&&p.canReach();if(!ok)s.append(" 段").append(k).append(" ").append(BlockPos.containing(at).toShortString()).append("→").append(g.to().toShortString());at=Vec3.atBottomCenterOf(g.to());legs++;}
-            if(ok)s.append(" 段").append(k).append(" 道").append(legs);
+            if(far==null){s.append(Tr.of(" 段")).append(k).append(Tr.of(" なし"));continue;}Vec3 at=Vec3.atBottomCenterOf(far);int legs=0;boolean ok=true;
+            while(ok&&legs<40){Leg g=way(l,at,station(n,0).offset(-1,0,0));if(g.to().equals(station(n,0).offset(-1,0,0)))break;r.snapTo(at.x,at.y,at.z);r.setOnGround(true);var p=r.getNavigation().createPath(g.to(),0);ok=p!=null&&p.canReach();if(!ok)s.append(Tr.of(" 段")).append(k).append(" ").append(BlockPos.containing(at).toShortString()).append("→").append(g.to().toShortString());at=Vec3.atBottomCenterOf(g.to());legs++;}
+            if(ok)s.append(Tr.of(" 段")).append(k).append(Tr.of(" 道")).append(legs);
         }return s.toString();
     }
     /** For tests: what the stair can not get past. */

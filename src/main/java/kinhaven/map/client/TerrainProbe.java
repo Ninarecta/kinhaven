@@ -65,7 +65,7 @@ final class TerrainProbe {
             // The mark of a village and the land under it.
             w.getServer().runCommand("execute as @p at @s run colony map villages 100");look(VX+.5,VZ+.5,.5);c.waitFor(m->MapClient.DATA.marks().stream().anyMatch(k->k.x()==VX&&k.z()==VZ));c.waitTicks(10);
             var i=p.shot("mark");p.check(tinted(i,VX+.5+R-1,VZ+.5)&&tinted(i,VX+.5-R+1,VZ+.5)&&!tinted(i,VX+.5+R+2,VZ+.5)&&!tinted(i,VX+.5-R-2,VZ+.5)&&tinted(i,VX+.5,VZ+.5-R+1)&&!tinted(i,VX+.5,VZ+.5-R-2),"村の印が、村の場所に置いた四角の真ん中にある");
-            look(0,0,8);p.shot("villages");c.clickScreenButton("地形: ON");c.waitTicks(3);p.check((p.shot("off").getRGB(640,300)&0xFFFFFF)!=0&&!MapScreen.terrain,"ボタンで地形を消せる");c.clickScreenButton("地形: OFF");c.waitTick();p.check(MapScreen.terrain,"もう一度押すと戻る");
+            look(0,0,8);p.shot("villages");p.push("地形: ON");c.waitTicks(3);p.check((p.shot("off").getRGB(640,300)&0xFFFFFF)!=0&&!MapScreen.terrain,"ボタンで地形を消せる");p.push("地形: OFF");c.waitTick();p.check(MapScreen.terrain,"もう一度押すと戻る");
             int held=p.map(s->s.land.shown());close();p.check(held>0&&TerrainRecorderWanted()==0,"閉じると、地形の画像を手放す ("+held+"枚)");
         }
         p.check(Files.isDirectory(first.resolve("0"))&&first.startsWith(save.getSaveDirectory().toAbsolutePath().normalize()),"地形は、そのワールドのフォルダーの中に保存される");
@@ -138,8 +138,16 @@ final class TerrainProbe {
     }
     /** The usual ten people, or a hundred with -PmapTown. */
     private void place(TestSingleplayerContext w){
-        boolean town=Boolean.getBoolean("colony.map.town");scene(w,town?"colony core limit 100;colony core town 100":"colony core sample",town?26:14,town?40:24);
+        boolean town=Boolean.getBoolean("colony.map.town");scene(w,town?"colony core limit 200;colony core town "+Integer.getInteger("colony.map.people",100):"colony core sample",town?26:14,town?40:24);
         if(town){c.waitTicks(400);p.shot("town");p.note("住民 "+w.getServer().computeOnServer(s->kinhaven.core.CoreVillages.get(s.overworld()).all().stream().mapToInt(v->kinhaven.work.WorkState.get(s.overworld()).board(v.id).settlers().size()).sum()));}
+    }
+    /** How fast the game is drawn with so many residents in view. */
+    void crowd(){
+        try(var w=world("map")){
+            place(w);int n=Integer.getInteger("colony.map.people",100);for(int i=0;i<30&&w.getServer().computeOnServer(s->kinhaven.core.CoreVillages.get(s.overworld()).all().stream().mapToInt(v->kinhaven.work.WorkState.get(s.overworld()).board(v.id).settlers().size()).sum())<n;i++)c.waitTicks(40);
+            w.getServer().runCommand("time set 1000");c.waitTicks(200);p.shot("crowd");List<Double> all=new ArrayList<>();for(int i=0;i<5;i++)all.add(frame(60));int seen=c.computeOnClient(m->{int k=0;for(var e:m.level.entitiesForRendering())if(e instanceof kinhaven.resident.Resident)k++;return k;});
+            p.note(String.format(Locale.ROOT,"住民%d人 (届いている%d人): 1枚%.2fms、毎秒%.0f枚",n,seen,median(all),1000/median(all)));p.check(seen>=n*9/10,"住民が画面に届いている");
+        }
     }
     /** Milliseconds per frame over the next ticks. */
     private double frame(int ticks){int from=MapFrames.count;long t=System.nanoTime();c.waitTicks(ticks);return (System.nanoTime()-t)/1e6/Math.max(1,MapFrames.count-from);}

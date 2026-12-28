@@ -57,7 +57,7 @@ final class TogetherProbe {
 
     void guest(){
         String[] heard={""};List<String> all=new java.util.ArrayList<>();
-        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((text,overlay)->{heard[0]=text.getString();all.add(heard[0]);});
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((text,overlay)->{heard[0]=kinhaven.Tr.ja(kinhaven.Tr.of(text));all.add(heard[0]);});
         String[] one=enter(1);
         await("住民10人が見える",1200,()->residents()==10);p.check(true,"客から住民10人が見える");c.waitTicks(40);p.shot("guest");
         // A guest stands next to somebody and talks with the use key.
@@ -69,7 +69,7 @@ final class TogetherProbe {
         // The host counts its villages afterwards.
         c.runOnClient(m->m.getConnection().sendCommand("colony core sample"));
         sign("both","");c.waitTicks(100);c.setScreen(()->null);sign("alarm","");turn("raid");
-        await("襲撃の知らせ",1200,()->all.stream().anyMatch(t->t.contains("【襲撃】")));p.check(true,"ホストの村が襲われると、客にも知らせが出る");c.waitTicks(20);p.shot("guest-raid");
+        await("襲撃の知らせ",1200,()->all.stream().anyMatch(t->kinhaven.Tr.ja(t).contains("【襲撃】")));p.check(true,"ホストの村が襲われると、客にも知らせが出る");c.waitTicks(20);p.shot("guest-raid");
         leave();p.check(files(land(one[0]))>0,"客が見た地形は、ホストのワールドの番号のフォルダーに残る");long kept=files(land(one[0]));sign("left-1","");
         String[] two=enter(2);p.check(!two[0].equals(one[0]),"同じ住所の2つ目は、別のワールド");c.runOnClient(m->m.getConnection().sendCommand("colony core sample"));c.waitTicks(40);leave();
         p.check(files(land(two[0]))>0&&files(land(one[0]))==kept,"同じ住所でも、地形は別のフォルダーに分かれる");
@@ -79,16 +79,16 @@ final class TogetherProbe {
 
     /** One of two players on a dedicated server, which tools/run-dedicated.py starts, commands and starts again. */
     void member(String me){
-        List<String> all=new java.util.ArrayList<>();net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((text,overlay)->all.add(text.getString()));
+        List<String> all=new java.util.ArrayList<>();net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((text,overlay)->all.add(kinhaven.Tr.ja(kinhaven.Tr.of(text))));
         turn("open-1");connect();sign("in-1-"+me,"");turn("village");
         await("住民10人が見える",2400,()->residents()==10);p.check(true,"住民10人が見える");c.waitTicks(40);p.shot("dedicated");
         all.clear();await("住民と話す",1200,()->{talk();return heard();});p.check(true,"右クリックすると、住民が答える: "+words());c.setScreen(()->null);
         c.getInput().pressKey(MapClient.KEY);c.waitFor(m->m.gui.screen() instanceof MapScreen);await("地図に村が出る",400,()->c.computeOnClient(m->MapClient.DATA.marks().size())>0);c.waitTicks(60);p.shot("dedicated-map");
         p.check(true,"地図に村が出る");sign("map-"+me,"");turn("map-first");turn("map-second");c.waitTicks(40);c.setScreen(()->null);
         help(me);
-        if(me.equals("second")){all.clear();c.runOnClient(m->m.getConnection().sendCommand("colony core raid 3"));c.waitTicks(60);p.check(!all.isEmpty()&&all.stream().noneMatch(t->t.contains("【襲撃】")||t.contains("始めました")),"権限のない人の /colony は断られる "+all);}
+        if(me.equals("second")){all.clear();c.runOnClient(m->m.getConnection().sendCommand("colony core raid 3"));c.waitTicks(60);p.check(!all.isEmpty()&&all.stream().noneMatch(t->kinhaven.Tr.ja(t).contains("【襲撃】")||kinhaven.Tr.ja(t).contains("始めました")),"権限のない人の /colony は断られる "+all);}
         if(me.equals("second")){leave();p.note("動いたままのサーバーへ入り直す");connect();c.waitTicks(40);p.note("入り直せた");}
-        sign("calm-"+me,"");await("襲撃の知らせ",2400,()->all.stream().anyMatch(t->t.contains("【襲撃】")));p.check(true,"襲撃の知らせが出る");
+        sign("calm-"+me,"");await("襲撃の知らせ",2400,()->all.stream().anyMatch(t->kinhaven.Tr.ja(t).contains("【襲撃】")));p.check(true,"襲撃の知らせが出る");
         turn("stop");leave();List<String> first=worlds();p.check(first.size()==1,"見た地形は、1つのフォルダーに残る "+first);sign("out-"+me,"");
         turn("open-2");connect();await("再起動の後も住民が見える",2400,()->residents()>=Integer.parseInt(read("open-2")));p.check(true,"サーバーの再起動の後も、住民"+read("open-2")+"人が見える");
         all.clear();await("再起動の後も住民と話す",1200,()->{talk();return heard();});p.check(true,"再起動の後も話せる: "+words());c.setScreen(()->null);p.shot("dedicated-again");
@@ -101,11 +101,11 @@ final class TogetherProbe {
     private void help(String me){
         if(me.equals("second")){
             open();p.check(!desk().mine()&&desk().friends().isEmpty(),"選ばれる前の友達は、見るだけ");p.shot("friend-before");c.setScreen(()->null);c.waitTicks(10);sign("asks","");turn("may");
-            open();p.check(desk().mine(),"選ばれると、操作できる");int was=desk().growth().rules()[kinhaven.build.Works.RAIDS];c.clickScreenButton("襲撃: "+kinhaven.raid.Might.NAMES[was]);
+            open();p.check(desk().mine(),"選ばれると、操作できる");int was=desk().growth().rules()[kinhaven.build.Works.RAIDS];p.push("設定");c.waitTicks(3);p.push("襲撃: "+kinhaven.raid.Might.NAMES[was]);
             rules(x->x==(was+1)%4,"友達がボタンで襲撃の設定を変えられた");p.shot("friend-after");sign("changed",""+(was+1)%4);turn("both-seen");c.setScreen(()->null);
         }else{
-            turn("asks");open();c.clickScreenButton("手伝う人: 0人");c.waitTicks(10);p.shot("friends");c.clickScreenButton("手伝ってもらう");await("手伝う人になった",400,()->c.computeOnClient(m->desk().friends().stream().anyMatch(f->f.helps())));p.check(true,"持ち主がボタンで選べた: "+desk().answer());c.waitTicks(10);p.shot("friends-chosen");
-            c.clickScreenButton("もどる");c.waitTicks(10);sign("may","");turn("changed");int want=Integer.parseInt(read("changed"));rules(x->x==want,"友達が変えた設定が、持ち主の画面にも出る");p.shot("owner-after");sign("both-seen","");c.setScreen(()->null);
+            turn("asks");open();p.push("設定");c.waitTicks(3);p.push("手伝う人: 0人");c.waitTicks(10);p.shot("friends");p.push("手伝ってもらう");await("手伝う人になった",400,()->c.computeOnClient(m->desk().friends().stream().anyMatch(f->f.helps())));p.check(true,"持ち主がボタンで選べた: "+desk().answer());c.waitTicks(10);p.shot("friends-chosen");
+            p.push("もどる");c.waitTicks(10);sign("may","");turn("changed");int want=Integer.parseInt(read("changed"));rules(x->x==want,"友達が変えた設定が、持ち主の画面にも出る");p.shot("owner-after");sign("both-seen","");c.setScreen(()->null);
         }
         c.waitTicks(10);
     }

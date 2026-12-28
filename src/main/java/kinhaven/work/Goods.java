@@ -35,7 +35,7 @@ public final class Goods {
     static void tally(Container c,Map<Item,Integer> into){for(int s=0;s<c.getContainerSize();s++){ItemStack at=c.getItem(s);if(!at.isEmpty()&&plain(at,at.getItem()))into.merge(at.getItem(),at.getCount(),Integer::sum);}}
     static Map<Item,Integer> map(){return new TreeMap<>(java.util.Comparator.comparing(Goods::key));}
     /** Renamed or otherwise special items belong to the player and are left alone. */
-    private static boolean plain(ItemStack s,Item i){return s.is(i)&&s.getComponentsPatch().isEmpty();}
+    public static boolean plain(ItemStack s,Item i){return s.is(i)&&s.getComponentsPatch().isEmpty();}
 
     /** Removes exactly n, or nothing. */
     public static boolean take(Container c,Item i,int n){

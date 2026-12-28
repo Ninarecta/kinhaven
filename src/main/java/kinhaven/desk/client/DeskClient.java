@@ -16,12 +16,21 @@ import net.minecraft.client.KeyMapping;
 public final class DeskClient implements ClientModInitializer {
     public static final KeyMapping KEY=new KeyMapping("key.kinhaven.desk",InputConstants.Type.KEYBOARD,InputConstants.KEY_N,MapClient.KEY.getCategory());
     public static State state=State.NONE;
+    /** The village for which the screen was opened last. Another one starts on its first page. */
+    private static int seen;
     @Override public void onInitializeClient(){
-        KeyMappingHelper.registerKeyMapping(KEY);MakeClient.init();
-        ClientPlayNetworking.registerGlobalReceiver(State.TYPE,(s,c)->{state=s.keeping(state);if(s.open()&&c.client().gui.screen()==null)c.client().gui.setScreen(new DeskScreen());});
+        KeyMappingHelper.registerKeyMapping(KEY);MakeClient.init();kinhaven.build.client.PlotClient.init();KeepClient.init();
+        net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((i,c,f,lines)->{String about=kinhaven.street.StreetContent.about(i);if(about!=null)lines.add(Math.min(1,lines.size()),kinhaven.Tr.text(about).withStyle(net.minecraft.ChatFormatting.GOLD));});
+        ClientPlayNetworking.registerGlobalReceiver(State.TYPE,(s,c)->{if(s.open()&&s.village()!=seen){seen=s.village();DeskScreen.first();}if(s.open()||s.village()==wanted||s.village()<0)wanted=-1;state=s.keeping(state);if(s.open()&&c.client().gui.screen()==null)c.client().gui.setScreen(new DeskScreen());});
         ClientPlayConnectionEvents.JOIN.register((h,s,m)->state=State.NONE);ClientPlayConnectionEvents.DISCONNECT.register((h,m)->m.execute(()->state=State.NONE));
         ClientTickEvents.END_CLIENT_TICK.register(m->{while(KEY.consumeClick())if(m.gui.screen()==null&&m.level!=null)ask(DeskPayloads.OPEN,false,new int[0]);});
     }
+    static void fix(java.util.UUID who,boolean yes){send(new Ask(DeskPayloads.FIX,state.village(),false,new int[]{yes?1:0},who));}
+    /** The screen goes on with another village of the player. */
+    static void visit(int village){wanted=village;tries=10;send(new Ask(DeskPayloads.LOOK,village,false,new int[0]));}
+    /** The village which was asked for and has not come yet. The server does not answer those who ask twice at almost the same time. */
+    private static int wanted=-1,tries;
+    static boolean waits(){if(wanted<0||tries--<=0){wanted=-1;return false;}send(new Ask(DeskPayloads.LOOK,wanted,false,new int[0]));return true;}
     static void role(java.util.UUID who,int role){send(new Ask(DeskPayloads.ROLE,state.village(),false,new int[]{role},who));}
     static void help(java.util.UUID who,boolean yes){send(new Ask(DeskPayloads.HELP,state.village(),false,new int[]{yes?1:0},who));}
     static void ask(int what,boolean wood,int[] set){

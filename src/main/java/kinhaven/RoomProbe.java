@@ -46,8 +46,8 @@ public final class RoomProbe {
         final List<Double> keeperMs=new ArrayList<>();final List<SampleHouses.House> houses=SampleHouses.houses(FLOOR);CoreVillage village;int at,tick,since;boolean over;double keeperMax,serverMax,serverSum;int measured;
         Base(GameTestHelper h){helper=h;level=h.getLevel();keeper=RoomKeeper.get(level);state=RoomState.get(level);}
         abstract String name();
-        void say(String s){log.add(s);System.out.println("[RoomProbe] "+s);}
-        void check(boolean ok,String text){say((ok?"OK   ":"FAIL ")+text);if(!ok){for(String s:keeper.describe(village,true))say("     "+s);write();throw helper.assertionException(Component.literal(text));}}
+        void say(String s){s=kinhaven.Tr.ja(s);log.add(s);System.out.println("[RoomProbe] "+s);}
+        void check(boolean ok,String text){text=kinhaven.Tr.ja(text);say((ok?"OK   ":"FAIL ")+text);if(!ok){for(String s:keeper.describe(village,true))say("     "+s);write();throw helper.assertionException(Component.literal(text));}}
         void write(){try{Path out=Path.of(System.getProperty("colony.probe.output"));Files.createDirectories(out);Files.write(out.resolve("rooms-"+name()+"-"+System.getProperty("colony.room.repeat","1")+".txt"),log);}catch(Exception e){throw new RuntimeException(e);}}
         void step(String text,int limit,BooleanSupplier when,Runnable then){steps.add(new Step(text,limit,when,then));}
         void force(BlockPos c){for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++)level.setChunkForced((c.getX()>>4)+x,(c.getZ()>>4)+z,true);}
@@ -155,7 +155,7 @@ public final class RoomProbe {
         void go(BlockPos p){player.setPos(p.getX()+.5,p.getY(),p.getZ()+.5);}
         String run(String command){
             heard.clear();var out=new net.minecraft.commands.CommandSource(){
-                @Override public void sendSystemMessage(Component c){heard.add(c.getString());}
+                @Override public void sendSystemMessage(Component c){heard.add(kinhaven.Tr.ja(kinhaven.Tr.of(c)));}
                 @Override public boolean acceptsSuccess(){return true;}
                 @Override public boolean acceptsFailure(){return true;}
                 @Override public boolean shouldInformAdmins(){return false;}
@@ -172,15 +172,15 @@ public final class RoomProbe {
         void start(){
             level.getGameRules().set(GameRules.SPAWN_MOBS,false,level.getServer());force(FLOOR);player=helper.makeMockServerPlayerInLevel();go(FLOOR.above());begin();
             step("",20,()->tick>5,()->{
-                check(run("colony core rooms").contains("村コアの範囲の中で"),"【コマンド】村の外では断る");
-                check(run("colony core houses").contains("形の違う家5軒"),"【コマンド】houses が見本を作った");village=CoreVillages.get(level).activeContaining(FLOOR);check(village!=null&&village.owner.equals(player.getUUID()),"【コマンド】実行した人が所有者になる");});
+                check(kinhaven.Tr.ja(run("colony core rooms")).contains("村コアの範囲の中で"),"【コマンド】村の外では断る");
+                check(kinhaven.Tr.ja(run("colony core houses")).contains("形の違う家5軒"),"【コマンド】houses が見本を作った");village=CoreVillages.get(level).activeContaining(FLOOR);check(village!=null&&village.owner.equals(player.getUUID()),"【コマンド】実行した人が所有者になる");});
             step("【コマンド】houses の住民10人にベッドを割り当てた",1500,()->state.beds().size()==10&&keeper.idle()&&tick-since>140,()->{
-                String s=run("colony core rooms");check(s.contains("寝室 5")&&s.contains("屋根がありません")&&s.contains("穴があります")&&s.contains("広すぎます")&&s.contains("アオ"),"【コマンド】rooms に判定、理由、使う人が出る");
-                check(run("colony core people").contains("満腹度"),"【コマンド】people が出る");kinhaven.build.Works.get(level).of(village.id).rules[kinhaven.build.Works.CAP]=10;check(run("colony core settle 5").contains("10人まで"),"【コマンド】settle は10人を超えて呼ばない");
-                String core=String.join(" | ",CoreContent.describe(level,village).stream().map(Component::getString).toList());check(core.contains("部屋: 寝室 5")&&core.contains("屋根がありません"),"【村コア】右クリックの表示にも、部屋の数と理由が出る");
+                String s=run("colony core rooms");check(kinhaven.Tr.ja(s).contains("寝室 5")&&kinhaven.Tr.ja(s).contains("屋根がありません")&&kinhaven.Tr.ja(s).contains("穴があります")&&kinhaven.Tr.ja(s).contains("広すぎます")&&kinhaven.Tr.ja(s).contains("アオ"),"【コマンド】rooms に判定、理由、使う人が出る");
+                check(kinhaven.Tr.ja(run("colony core people")).contains("満腹度"),"【コマンド】people が出る");kinhaven.build.Works.get(level).of(village.id).rules[kinhaven.build.Works.CAP]=10;check(kinhaven.Tr.ja(run("colony core settle 5")).contains("10人まで"),"【コマンド】settle は10人を超えて呼ばない");
+                String core=String.join(" | ",CoreContent.describe(level,village).stream().map(x->kinhaven.Tr.of(x)).toList());check(kinhaven.Tr.ja(core).contains("部屋: 寝室 5")&&kinhaven.Tr.ja(core).contains("屋根がありません"),"【村コア】右クリックの表示にも、部屋の数と理由が出る");
                 use(houses.get(0).bed().offset(2,-1,2),net.minecraft.core.Direction.UP);use(houses.get(6).problem().below(),net.minecraft.core.Direction.EAST);});
-            step("",100,()->keeper.idle(),()->{BlockPos p=FLOOR.offset(400,0,0);for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++)level.setChunkForced((p.getX()>>4)+x,(p.getZ()>>4)+z,true);go(p.above());check(run("colony core sample").contains("見本"),"【コマンド】sample が見本を作った");});
-            step("【コマンド】sample の住民10人にも、2軒の寝室のベッドを割り当てた",1500,()->state.beds().size()==20&&examined(FLOOR.offset(400,0,0))&&keeper.idle(),()->{village=CoreVillages.get(level).activeContaining(FLOOR.offset(400,0,0));String s=run("colony core rooms");check(s.contains("寝室 2 (ベッド 14台、使用 10)")&&s.contains("部屋になっていない場所 0")&&s.split("屋外にあります",-1).length==2,"【コマンド】段階2の見本の家も寝室と判定した");});
+            step("",100,()->keeper.idle(),()->{BlockPos p=FLOOR.offset(400,0,0);for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++)level.setChunkForced((p.getX()>>4)+x,(p.getZ()>>4)+z,true);go(p.above());check(kinhaven.Tr.ja(run("colony core sample")).contains("見本"),"【コマンド】sample が見本を作った");});
+            step("【コマンド】sample の住民10人にも、2軒の寝室のベッドを割り当てた",1500,()->state.beds().size()==20&&examined(FLOOR.offset(400,0,0))&&keeper.idle(),()->{village=CoreVillages.get(level).activeContaining(FLOOR.offset(400,0,0));String s=run("colony core rooms");check(kinhaven.Tr.ja(s).contains("寝室 2 (ベッド 14台、使用 10)")&&kinhaven.Tr.ja(s).contains("部屋になっていない場所 0")&&s.split("屋外にあります",-1).length==2,"【コマンド】段階2の見本の家も寝室と判定した");});
         }
     }
 

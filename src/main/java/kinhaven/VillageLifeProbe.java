@@ -57,8 +57,8 @@ public final class VillageLifeProbe {
         final Map<Item,Long> initial=new HashMap<>();
         Base(GameTestHelper h){helper=h;level=h.getLevel();life=VillageLife.get(level);}
         abstract String name();
-        void say(String s){log.add(s);System.out.println("[VillageLifeProbe] "+s);}
-        void check(boolean ok,String text){say((ok?"OK   ":"FAIL ")+text);if(!ok){write();throw helper.assertionException(Component.literal(text));}}
+        void say(String s){s=kinhaven.Tr.ja(s);log.add(s);System.out.println("[VillageLifeProbe] "+s);}
+        void check(boolean ok,String text){text=kinhaven.Tr.ja(text);say((ok?"OK   ":"FAIL ")+text);if(!ok){write();throw helper.assertionException(Component.literal(text));}}
         void write(){try{Path out=Path.of(System.getProperty("colony.probe.output"));Files.createDirectories(out);Files.write(out.resolve("village-life-"+name()+"-"+System.getProperty("colony.life.repeat","1")+".txt"),log);}catch(Exception e){throw new RuntimeException(e);}}
         void done(){over=true;write();helper.succeed();}
         void force(){for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++)level.setChunkForced((FLOOR.getX()>>4)+x,(FLOOR.getZ()>>4)+z,true);}
@@ -179,7 +179,7 @@ public final class VillageLifeProbe {
             if(over)return;tick++;if(tick%20==0)balance();
             Step s=steps.get(at);
             // Only while waiting for a scene, never during a fault or while judging the recovery.
-            if(at>0&&!s.text.startsWith("【")&&s.limit>1300&&(tick-since)%800==1)ripen();
+            if(at>0&&!kinhaven.Tr.ja(s.text).startsWith("【")&&s.limit>1300&&(tick-since)%800==1)ripen();
             if(s.when.getAsBoolean()){check(true,s.text+" ("+(tick-since)+"tick)");s.then.run();at++;since=tick;if(at==steps.size()){balance();say("     "+account());say("     仕事の結果 "+board.outcomes);check(true,"全ての故障を通して、20tickごとの収支・株数・予約が合う");done();}}
             else if(tick-since>s.limit){say("     "+account()+" "+board.outcomes);for(String l:life.describe(village,true))say("     "+l);check(false,"時間切れ: "+s.text);}
         }
@@ -330,7 +330,7 @@ public final class VillageLifeProbe {
         }
         void start(){
             FamilyKeeper.haste=12;net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(s->FamilyKeeper.haste=1);build(8);kinhaven.build.Works.get(level).of(village.id).rules[kinhaven.build.Works.CAP]=10;
-            step("8人がそろった",400,()->people().size()==8&&board.settlers().size()==8,()->check(families().couples().isEmpty()&&status().contains("まだいません"),"初めは誰も結婚していない"));
+            step("8人がそろった",400,()->people().size()==8&&board.settlers().size()==8,()->check(families().couples().isEmpty()&&kinhaven.Tr.ja(status()).contains("まだいません"),"初めは誰も結婚していない"));
             step("自然に結婚する人が出た",16000,()->!families().couples().isEmpty(),()->{say("     "+status());check(families().save().equals(Families.load(families().save()).save()),"家族の記録は、保存して読み直しても同じ");});
             step("子供が生まれた",30000,()->board.settlers().size()==9,()->{
                 first=families().children(families().couples().stream().filter(c->!families().children(c.pair.a()).isEmpty()).findFirst().orElseThrow().pair.a()).getFirst();child=of(first);var p=families().parents(first);say("     "+status());
@@ -341,11 +341,11 @@ public final class VillageLifeProbe {
             step("夜、子供も自分のベッドで眠る",1500,()->child.isSleeping()&&child.bed().equals(child.getSleepingPos().orElse(null)),()->{helper.setTime(1000);ripen();board.settler(first).fullness=40;mark=board.settler(first).meals;for(Settler s:board.settlers())if(!s.id.equals(first))s.fullness=100;});
             step("お腹が空いた子供は、倉庫で食べる",1500,()->board.settler(first).meals>mark,()->{helper.setTime(1000);ripen();mark=board.settlers().stream().mapToLong(s->s.harvested).sum();});
             hold("1500tick、大人は働き、子供は働かない",1500,()->{check(board.settlers().stream().mapToLong(s->s.harvested).sum()>mark&&child.isBaby(),"大人は収穫している");FamilyKeeper.haste=12;helper.setTime(1000);});
-            step("村は10人になった",40000,()->board.settlers().size()==10,()->{helper.setTime(1000);check(status().contains("上限の10人"),"上限に達すると、それ以上は生まれない: "+status());});
-            hold("待っても増えない",5000,()->{check(board.settlers().size()==10,"上限のまま10人");kinhaven.build.Works.get(level).of(village.id).rules[kinhaven.build.Works.CAP]=12;helper.setTime(1000);check(status().contains("空いているベッドがありません"),"上限を上げても、ベッドがなければ生まれない");});
+            step("村は10人になった",40000,()->board.settlers().size()==10,()->{helper.setTime(1000);check(kinhaven.Tr.ja(status()).contains("上限の10人"),"上限に達すると、それ以上は生まれない: "+status());});
+            hold("待っても増えない",5000,()->{check(board.settlers().size()==10,"上限のまま10人");kinhaven.build.Works.get(level).of(village.id).rules[kinhaven.build.Works.CAP]=12;helper.setTime(1000);check(kinhaven.Tr.ja(status()).contains("空いているベッドがありません"),"上限を上げても、ベッドがなければ生まれない");});
             hold("待っても増えない",3000,()->{check(board.settlers().size()==10,"ベッドがないまま10人");for(Item i:Goods.FOOD)take(i);
                 var bed=Blocks.BED.red().defaultBlockState();BlockPos p=FLOOR.offset(-13,1,-11);level.setBlock(p,bed.setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.FOOT),2);level.setBlock(p.north(),bed.setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD),3);
-                check(status().contains("食べ物が足りません"),"ベッドがあっても、食べ物がなければ生まれない");give(Items.BREAD,60);for(Settler s:board.settlers())s.fullness=100;check(status().contains("用意は整って"),"パンを入れると、用意が整う");helper.setTime(1000);});
+                check(kinhaven.Tr.ja(status()).contains("食べ物が足りません"),"ベッドがあっても、食べ物がなければ生まれない");give(Items.BREAD,60);for(Settler s:board.settlers())s.fullness=100;check(kinhaven.Tr.ja(status()).contains("用意は整って"),"パンを入れると、用意が整う");helper.setTime(1000);});
             step("11人目が生まれた",40000,()->board.settlers().size()==11,()->{if(!child.isBaby())child.setAge(-200);child.setAge(-20);board.settler(first).harvested=0;helper.setTime(1000);});
             step("子供が大人になった",60,()->!child.isBaby()&&child.getBbHeight()>1.7,()->ripen());
             step("大人になると、収穫の仕事をする",6000,()->board.settler(first).harvested>0,()->{
@@ -358,7 +358,7 @@ public final class VillageLifeProbe {
         void tick(){
             if(over)return;tick++;if(tick%20==0){sound();balance();}if(tick%3000==0)ripen();
             // The nights are left out, except where one is asked for.
-            if(tick>100&&level.getOverworldClockTime()%DAY>11500&&!steps.get(at).text.startsWith("夜"))helper.setTime(1000);
+            if(tick>100&&level.getOverworldClockTime()%DAY>11500&&!kinhaven.Tr.ja(steps.get(at).text).startsWith("夜"))helper.setTime(1000);
             Step s=steps.get(at);if(s.when.getAsBoolean()){check(true,s.text+" ("+(tick-since)+"tick)");s.then.run();at++;since=tick;if(at==steps.size()){balance();say("     "+account());say("     "+status());done();}}
             else if(tick-since>s.limit){for(String l:life.describe(village,true))say("     "+l);say("     "+status());check(false,"時間切れ: "+s.text);}
         }

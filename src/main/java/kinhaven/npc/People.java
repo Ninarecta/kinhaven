@@ -1,5 +1,6 @@
 package kinhaven.npc;
 
+import kinhaven.Tr;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -27,7 +28,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 
 /** The inhabitants of remote villages. They are written down with their village, and walk about only while a player is near; so they cost nothing elsewhere. */
-final class People {
+public final class People {
     private People(){}
     /** Beyond the edge of the village: where they appear, and where they vanish again. */
     private static final int COME=72,GO=112;static final String TAG="colony_townsfolk";/** Out of the way for so many ticks after death. */ private static final long MOURNING=48000;
@@ -39,7 +40,7 @@ final class People {
     static void clear(ServerLevel l){for(Resident r:BODIES.values())if(!r.isRemoved())r.discard();BODIES.clear();WHO.clear();INSIDE.clear();}
 
     // ---- who lives there ----
-    private static final String[] NAMES="アキ イト ウタ エマ オト カナ キリ クウ ケイ コト サキ シオ スズ セナ ソウ タキ チヨ ツキ テル トワ ナオ ニコ ヌイ ネネ ノア ハナ ヒロ フミ ヘイ ホシ マコ ミオ ムギ メイ モモ ヤエ ユズ ヨウ ラン リツ ルイ レイ ロク ワカ".split(" ");
+    public static final String[] NAMES="アキ イト ウタ エマ オト カナ キリ クウ ケイ コト サキ シオ スズ セナ ソウ タキ チヨ ツキ テル トワ ナオ ニコ ヌイ ネネ ノア ハナ ヒロ フミ ヘイ ホシ マコ ミオ ムギ メイ モモ ヤエ ユズ ヨウ ラン リツ ルイ レイ ロク ワカ".split(" ");
     private static Town.Job job(String kind){return switch(kind){case "smithy"->Town.Job.SMITH;case "farm"->Town.Job.FARMER;case "dock","drying"->Town.Job.FISHER;case "pen"->Town.Job.HERDER;case "tower","barracks"->Town.Job.GUARD;case "sawmill","logyard"->Town.Job.WOODCUTTER;case "quarry","mine"->Town.Job.MINER;
         case "kiln","workshop"->Town.Job.ARTISAN;case "garden","greenhouse","apiary","orchard","graveyard"->Town.Job.GARDENER;case "library"->Town.Job.SCHOLAR;case "chapel"->Town.Job.PRIEST;case "inn","bath"->Town.Job.KEEPER;case "brewery","mill"->Town.Job.BREWER;default->null;};}
     static void invite(Town t,Plan p){
@@ -71,7 +72,7 @@ final class People {
                     if(!b.isAlive()&&(b.isDeadOrDying())){f.gone=d.clock+MOURNING;v.population=Math.max(5,v.population-1);d.setDirty();s.setDirty();}BODIES.remove(f.id);b=null;
                 }
                 if(b==null){if(f.gone>d.clock||came>=1||f.job!=Town.Job.GUARD&&raid)continue;if(come(l,t,f))came++;continue;}
-                if(b.isTrading())b.listen(b.getTradingPlayer());if((now/10+i)%6==0)live(l,t,f,b);
+                if((now/10+i)%6==0)live(l,t,f,b);
             }
         }
         if(now%20==0)for(ServerPlayer p:l.players())arrive(l,s,d,p);
@@ -82,12 +83,12 @@ final class People {
         BlockPos at=f.post;if(!room(l,at))at=t.streets.get(l.getRandom().nextInt(t.streets.size()));if(l.getOverworldClockTime()%Resident.DAY>=Resident.BEDTIME&&f.bed!=null)for(BlockPos q:List.of(f.bed.south(),f.bed.north(),f.bed.east(),f.bed.west(),f.bed.south(2),f.bed.north(2),f.bed.east(2),f.bed.west(2)))if(room(l,q)&&!l.canSeeSky(q)){at=q;break;}
         if(!room(l,at)||!l.areEntitiesActuallyLoadedAndTicking(ChunkPos.containing(at)))return false;if(l.getEntity(f.id)!=null)return false;
         Resident r=ResidentContent.TYPE.create(l,EntitySpawnReason.COMMAND);if(r==null)return false;r.setUUID(f.id);r.snapTo(at.getX()+.5,at.getY(),at.getZ()+.5,l.getRandom().nextFloat()*360,0);r.look(f.race,f.female,f.look);if(f.job==Town.Job.CHILD)r.setAge(-1_000_000);
-        r.setCustomName(Component.literal("["+f.job.label+"] "+f.name));r.setCustomNameVisible(true);if(f.job==Town.Job.GUARD){r.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.IRON_SWORD));r.setDropChance(EquipmentSlot.MAINHAND,0);}
+        r.setCustomName(Tr.text(Tr.tag(f.job.label,f.name)));r.setCustomNameVisible(true);if(f.job==Town.Job.GUARD){r.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.IRON_SWORD));r.setDropChance(EquipmentSlot.MAINHAND,0);}
         if(!l.addFreshEntity(r))return false;r.addTag("colony_transient_actor");r.addTag(TAG);if(f.job==Town.Job.GUARD){r.guard(true);r.setHealth(r.getMaxHealth());}r.setHomeTo(f.post,24);if(f.bed!=null)r.claim(f.bed);BODIES.put(f.id,r);return true;
     }
     /** Once in three seconds each. */
     private static void live(ServerLevel l,Town t,Town.Folk f,Resident r){
-        if(r.isSleeping()||r.listening()||r.isTrading())return;if(f.bed!=null&&r.bed()==null)r.claim(f.bed);
+        if(r.isSleeping()||r.listening())return;if(f.bed!=null&&r.bed()==null)r.claim(f.bed);
         if(f.job==Town.Job.GUARD){
             Mob foe=l.getEntitiesOfClass(Mob.class,r.getBoundingBox().inflate(20,8,20),m->m instanceof Enemy&&m.isAlive()&&!(m instanceof Creeper)).stream().min(Comparator.comparingDouble(m->m.distanceToSqr(r))).orElse(null);r.hunt(foe);if(foe!=null)return;
         }
@@ -106,7 +107,7 @@ final class People {
     private static void arrive(ServerLevel l,Towns s,EconomyState d,ServerPlayer p){
         Integer was=INSIDE.get(p.getUUID());Town in=null;for(Town t:s.all.values())if(t.state==Town.State.BUILT){var v=d.villages.get(t.id);if(Math.hypot(v.x-p.getX(),v.z-p.getZ())<t.reach){in=t;break;}}
         if(in==null){if(was!=null){Town t=s.all.get(was);var v=d.villages.get(was);if(t==null||Math.hypot(v.x-p.getX(),v.z-p.getZ())>t.reach+24)INSIDE.remove(p.getUUID());}return;}
-        if(was!=null&&was==in.id)return;INSIDE.put(p.getUUID(),in.id);var v=d.villages.get(in.id);p.sendSystemMessage(Component.literal(in.title()+"  人口"+v.population+"人"),true);
-        if(in.seen.add(p.getUUID())){s.setDirty();p.sendSystemMessage(Component.literal(in.name+"に着きました。"+in.theme.label+"の村です。商人や石工に話しかけると、エメラルドで取り引きできます。村長にも声をかけてみてください。"));}
+        if(was!=null&&was==in.id)return;INSIDE.put(p.getUUID(),in.id);var v=d.villages.get(in.id);p.sendSystemMessage(Tr.text(Tr.of("%s  人口%s人",in.title(),v.population)),true);
+        if(in.seen.add(p.getUUID())){s.setDirty();p.sendSystemMessage(Tr.text(Tr.of("%sに着きました。%sの村です。商人や石工に話しかけると、取り引きできます。村長にも声をかけてみてください。",in.name,in.theme.label)));}
     }
 }

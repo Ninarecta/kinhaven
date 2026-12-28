@@ -110,18 +110,18 @@ public final class VillageRaidScenes {
         int guards=Math.clamp((b.raid.initialDefense+99)/100,1,4),enemies=Math.clamp((b.raid.initialAttack+23)/24,2,8);
         for(int i=0;i<guards;i++){
             var mob=EntityTypes.IRON_GOLEM.create(level,EntitySpawnReason.COMMAND);if(mob==null)throw new IllegalStateException("Guard factory failed");
-            spawn(b.raid.village,mob,b.center.offset(-5+i*4,0,5),"遠隔村守備隊 #"+b.raid.id,b.raid.initialDefense/(double)guards,b.raid.defense/(double)b.raid.initialDefense);b.defenders.add(mob);
+            spawn(b.raid.village,mob,b.center.offset(-5+i*4,0,5),Tr.of("遠隔村守備隊 #%s",b.raid.id),b.raid.initialDefense/(double)guards,b.raid.defense/(double)b.raid.initialDefense);b.defenders.add(mob);
         }
         for(int i=0;i<enemies;i++){
             var mob=EntityTypes.PILLAGER.create(level,EntitySpawnReason.COMMAND);if(mob==null)throw new IllegalStateException("Raider factory failed");
-            spawn(b.raid.village,mob,b.center.offset(-8+i*2,0,-7),"村襲撃者 #"+b.raid.id,b.raid.initialAttack/(double)enemies,b.raid.attack/(double)b.raid.initialAttack);mob.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.CROSSBOW));b.attackers.add(mob);
+            spawn(b.raid.village,mob,b.center.offset(-8+i*2,0,-7),Tr.of("村襲撃者 #%s",b.raid.id),b.raid.initialAttack/(double)enemies,b.raid.attack/(double)b.raid.initialAttack);mob.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.CROSSBOW));b.attackers.add(mob);
         }
         for(Mob mob:b.defenders)mob.setTarget(b.attackers.getFirst());for(Mob mob:b.attackers)mob.setTarget(b.defenders.getFirst());
     }
     private void spawn(int village,Mob mob,BlockPos p,String name,double maxHealth,double fraction){
         if(kinhaven.npc.Towns.get(level).built(village))p=kinhaven.npc.Towns.stand(level,village,p.above()).below();mob.snapTo(p.getX()+.5,p.getY()+1,p.getZ()+.5);mob.finalizeSpawn(level,level.getCurrentDifficultyAt(p),EntitySpawnReason.COMMAND,null);
         var attribute=mob.getAttribute(Attributes.MAX_HEALTH);if(attribute!=null)attribute.setBaseValue(maxHealth);mob.setHealth((float)Math.max(.1,maxHealth*fraction));
-        mob.setCustomName(Component.literal(name));mob.setCustomNameVisible(true);mob.setPersistenceRequired();
+        mob.setCustomName(Tr.text(name));mob.setCustomNameVisible(true);mob.setPersistenceRequired();
         if(!level.addFreshEntity(mob))throw new IllegalStateException("Battle actor spawn failed");mob.addTag("colony_transient_actor");
     }
     private void updateHealth(Battle b){

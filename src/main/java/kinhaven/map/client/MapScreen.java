@@ -1,5 +1,6 @@
 package kinhaven.map.client;
 
+import kinhaven.Tr;
 import com.mojang.blaze3d.platform.InputConstants;
 import kinhaven.map.MapPayloads;
 import kinhaven.map.MapPayloads.Detail;
@@ -35,7 +36,7 @@ import net.minecraft.world.level.Level;
 /** The map. The game goes on behind it. */
 public final class MapScreen extends Screen {
     private static final int[] CULTURES={0xE9A93B,0x4C8DEB,0xB56BE0,0x35BFA3,0xF08FB4};
-    private static final String[] GOODS={"食料","資材","燃料","部品","富"};
+    private static final String[] GOODS={Tr.of("食料"),Tr.of("資材"),Tr.of("燃料"),Tr.of("部品"),Tr.of("富")};
     private static final int BACK=0xFF23262D,PANEL=0xF2101216,LINE=0x28FFFFFF,TEXT=0xFFE8E8E8,DIM=0xFFA8ACB4,RED=0xFFFF6B5E,PANEL_WIDTH=164;
     private static final Identifier REMOTE=icon("remote"),CORE=icon("core"),RAID=icon("raid"),OVER=icon("raid_over"),PLAYER=icon("player");
     private static Identifier icon(String n){return Identifier.fromNamespaceAndPath("kinhaven","textures/gui/map/"+n+".png");}
@@ -51,16 +52,16 @@ public final class MapScreen extends Screen {
     private int kind=MapPayloads.NONE,id;
     private View asked;private int sinceAsked;private boolean answered=true,placed,pressed,moved;private double pressX,pressY;
 
-    public MapScreen(){super(Component.literal("戦略マップ"));camera.scale=lastScale;}
+    public MapScreen(){super(Tr.text(Tr.of("戦略マップ")));camera.scale=lastScale;}
     @Override public boolean isPauseScreen(){return false;}
     @Override protected void init(){
         camera.size(width,height);if(!placed){placed=true;home();}
-        addRenderableWidget(Button.builder(Component.literal("自分の位置へ"),b->home()).bounds(width-66,height-24,62,20).build());
+        addRenderableWidget(Button.builder(Tr.text(Tr.of("自分の位置へ")),b->home()).bounds(width-66,height-24,62,20).build());
         addRenderableWidget(Button.builder(terrainText(),b->{terrain=!terrain;b.setMessage(terrainText());}).bounds(narrow()?4:width-114,narrow()?14:height-24,47,20).build());
         addRenderableWidget(Button.builder(regionText(),b->{region=!region;b.setMessage(regionText());}).bounds(narrow()?148:width-162,narrow()?14:height-24,47,20).build());
         addRenderableWidget(Button.builder(tradeText(),b->{trade=!trade;b.setMessage(tradeText());ask();}).bounds(narrow()?52:width-210,narrow()?14:height-24,47,20).build());
-        addRenderableWidget(Button.builder(Component.literal("出来事"),b->{list=!list;from=0;}).bounds(narrow()?100:width-258,narrow()?14:height-24,47,20).build());
-        nations=addRenderableWidget(Button.builder(Component.literal("国"),b->minecraft.gui.setScreen(new RealmScreen())).bounds(narrow()?196:width-258,narrow()?14:height-46,28,20).build());RealmClient.ask(RealmPayloads.LOOK,-1);TradeClient.look(-1);
+        addRenderableWidget(Button.builder(Tr.text(Tr.of("出来事")),b->{list=!list;from=0;}).bounds(narrow()?100:width-258,narrow()?14:height-24,47,20).build());
+        nations=addRenderableWidget(Button.builder(Tr.text(Tr.of("国")),b->minecraft.gui.setScreen(new RealmScreen())).bounds(narrow()?196:width-258,narrow()?14:height-46,Math.max(28,font.width(Tr.show(Tr.of("国")))+8),20).build());RealmClient.ask(RealmPayloads.LOOK,-1);TradeClient.look(-1);
         orderButtons();ask();
     }
     // ---- orders ----
@@ -69,12 +70,12 @@ public final class MapScreen extends Screen {
     private int picking=-1;private Order asking;private List<FormattedCharSequence> question=List.of();
     private String said="";private boolean saidDone;private long saidAt=-1;
     void say(String text,boolean done){said=text;saidDone=done;saidAt=System.nanoTime();}
-    private Button hidden(String text,Button.OnPress press,int x,int y,int w){Button b=Button.builder(Component.literal(text),press).bounds(x,y,w,18).build();b.setVisible(false);return addRenderableWidget(b);}
+    private Button hidden(String text,Button.OnPress press,int x,int y,int w){Button b=Button.builder(Tr.text(text),press).bounds(x,y,w,18).build();b.setVisible(false);return addRenderableWidget(b);}
     private void orderButtons(){
-        route=hidden("交易先を決める",b->{Mark m=selected();if(m!=null)picking=m.id();},width-PANEL_WIDTH+3,height-51,PANEL_WIDTH-14);
+        route=hidden(Tr.of("交易先を決める"),b->{Mark m=selected();if(m!=null)picking=m.id();},width-PANEL_WIDTH+3,height-51,PANEL_WIDTH-14);
         raid=hidden("",b->raid(),width-PANEL_WIDTH+3,height-72,PANEL_WIDTH-14);
-        caravan=hidden("自分の村から隊商を送る",b->{Mark m=selected();if(m!=null)minecraft.gui.setScreen(new TradeScreen(m.id()));},width-PANEL_WIDTH+3,height-93,PANEL_WIDTH-14);
-        yes=hidden("介入する",b->{if(asking!=null)MapClient.order(asking);asking=null;buttons();},width/2-84,height/2+34,80);no=hidden("やめる",b->{asking=null;buttons();},width/2+4,height/2+34,80);buttons();
+        caravan=hidden(Tr.of("自分の村から隊商を送る"),b->{Mark m=selected();if(m!=null)minecraft.gui.setScreen(new TradeScreen(m.id()));},width-PANEL_WIDTH+3,height-93,PANEL_WIDTH-14);
+        yes=hidden(Tr.of("介入する"),b->{if(asking!=null)MapClient.order(asking);asking=null;buttons();},width/2-84,height/2+34,80);no=hidden(Tr.of("やめる"),b->{asking=null;buttons();},width/2+4,height/2+34,80);buttons();
     }
     private Detail chosen(){Mark m=selected();return m==null?null:MapClient.DATA.detail(m.kind(),m.id());}
     /** Which buttons there are follows from the selected village alone. The server checks again. */
@@ -82,30 +83,30 @@ public final class MapScreen extends Screen {
         nations.setVisible(!RealmClient.state.rows().isEmpty());
         Detail d=chosen();boolean free=asking==null&&picking<0&&d!=null&&d.orders()&&d.kind()!=MapPayloads.CORE;
         Mark at=selected();caravan.setVisible(asking==null&&picking<0&&at!=null&&at.kind()==MapPayloads.REMOTE&&TradeClient.state.village()>=0);if(caravan.isVisible())caravan.setY(free?d.raid()>0?height-93:height-72:height-51);
-        route.setVisible(free);raid.setVisible(free&&d.raid()>0);if(raid.isVisible())raid.setMessage(Component.literal(d.fought()?"襲撃から撤退する":"襲撃に介入する"));yes.setVisible(asking!=null);no.setVisible(asking!=null);
+        route.setVisible(free);raid.setVisible(free&&d.raid()>0);if(raid.isVisible())raid.setMessage(Tr.text(d.fought()?Tr.of("襲撃から撤退する"):Tr.of("襲撃に介入する")));yes.setVisible(asking!=null);no.setVisible(asking!=null);
     }
     private void raid(){
         Detail d=chosen();Mark m=selected();if(d==null||d.raid()<=0)return;
         if(d.fought()){MapClient.order(new Order(MapPayloads.WITHDRAW,d.id(),-1,d.raid()));return;}
         asking=new Order(MapPayloads.INTERVENE,d.id(),-1,d.raid());
-        question=font.split(Component.literal(name(m)+" (X "+m.x()+"、Z "+m.z()+") の土地を読み込み、守備隊と襲撃者を出します。\n村がもう建っていれば、広場で戦い、建物は壊しません。まだ建っていなければ、高さ"+m.y()+"に石レンガの戦場 (33×33) を作り、そこにある地形は元に戻りません。"),QUESTION-20);buttons();
+        question=font.split(Tr.text(Tr.of("%s (X %s、Z %s) の土地を読み込み、守備隊と襲撃者を出します。\n村がもう建っていれば、広場で戦い、建物は壊しません。まだ建っていなければ、高さ%sに石レンガの戦場 (33×33) を作り、そこにある地形は元に戻りません。",name(m),m.x(),m.z(),m.y())),QUESTION-20);buttons();
     }
     private static final int QUESTION=270;
     private void question(GuiGraphicsExtractor g){
-        if(picking>=0)banner(g,MapClient.village(picking)+" の交易先の村を押してください (Escで取り消し)",TEXT);
+        if(picking>=0)banner(g,Tr.of("%s の交易先の村を押してください (Escで取り消し)",MapClient.village(picking)),TEXT);
         else if(saidAt>=0&&System.nanoTime()-saidAt<5_000_000_000L)banner(g,said,saidDone?0xFF9BE28A:RED);
         if(asking==null)return;int x=width/2-QUESTION/2,y=height/2-52;g.fill(0,0,width,height,0x90000000);g.fill(x,y,x+QUESTION,height/2+58,0xFF1A1D24);
-        g.text(font,"襲撃への介入",x+10,y+8,0xFFFFFFFF);int at=y+24;for(var l:question){g.text(font,l,x+10,at,TEXT);at+=11;}
+        g.text(font,Tr.show(Tr.of("襲撃への介入")),x+10,y+8,0xFFFFFFFF);int at=y+24;for(var l:question){g.text(font,l,x+10,at,TEXT);at+=11;}
     }
-    private void banner(GuiGraphicsExtractor g,String s,int color){int w=font.width(s),free=selected()==null?width:width-PANEL_WIDTH-4,x=Math.max(4,(free-w)/2-6);g.fill(x,14,x+w+12,30,PANEL);g.text(font,s,x+6,18,color);}
+    private void banner(GuiGraphicsExtractor g,String s,int color){int w=font.width(Tr.show(s)),free=selected()==null?width:width-PANEL_WIDTH-4,x=Math.max(4,(free-w)/2-6);g.fill(x,14,x+w+12,30,PANEL);g.text(font,Tr.show(s),x+6,18,color);}
     /** True when the click has ended the choice of a destination. */
     private boolean answered(MouseButtonEvent e){
         if(picking<0||onList(e.x(),e.y()))return false;
         if(e.button()!=InputConstants.MOUSE_BUTTON_LEFT){picking=-1;buttons();return true;}return false;
     }
     private void picked(Mark to){
-        int from=picking;picking=-1;if(to==null||to.kind()==MapPayloads.CORE){say(to==null?"そこに村はありません。取り消しました。":"コア村との取り引きは、遠隔村を選んで「自分の村から隊商を送る」から始めます。",false);buttons();return;}
-        if(to.id()==from){say("同じ村は選べません。",false);buttons();return;}MapClient.order(new Order(MapPayloads.ROUTE,from,to.id(),0));buttons();
+        int from=picking;picking=-1;if(to==null||to.kind()==MapPayloads.CORE){say(to==null?Tr.of("そこに村はありません。取り消しました。"):Tr.of("コア村との取り引きは、遠隔村を選んで「自分の村から隊商を送る」から始めます。"),false);buttons();return;}
+        if(to.id()==from){say(Tr.of("同じ村は選べません。"),false);buttons();return;}MapClient.order(new Order(MapPayloads.ROUTE,from,to.id(),0));buttons();
     }
 
     // ---- list of what happened ----
@@ -120,18 +121,18 @@ public final class MapScreen extends Screen {
         camera.look(e.x(),e.z());if(camera.scale>MapRules.TRIP_SCALE)camera.scale=20;
         kind=e.type()==MapPayloads.AMBUSH?MapPayloads.NONE:e.type()==MapPayloads.RAID?MapPayloads.REMOTE:MapPayloads.CORE;id=kind==MapPayloads.NONE?0:e.village();ask();
     }
-    static String ago(long ticks){long s=Math.max(0,ticks/20);return s<60?s+"秒前":s<3600?s/60+"分前":s<86400?s/3600+"時間前":s/86400+"日前";}
+    static String ago(long ticks){long s=Math.max(0,ticks/20);return s<60?Tr.of("%s秒前",s):s<3600?Tr.of("%s分前",s/60):s<86400?Tr.of("%s時間前",s/3600):Tr.of("%s日前",s/86400);}
     static String title(Event e){
-        if(e.type()==MapPayloads.AMBUSH)return "隊商 村"+e.village()+"→村"+e.to()+(e.result()==MapPayloads.SACKED?" 全滅":" 突破");
-        String v=e.type()==MapPayloads.RAID?MapClient.village(e.village()):"コア村 #"+e.village();
-        return v+(e.ended()<0?" 襲撃中":e.type()==MapPayloads.RAID?e.result()==MapPayloads.DEFENDED?" 撃退":" 略奪された":switch(Raid.Result.values()[Math.clamp(e.result(),0,Raid.Result.values().length-1)]){case DEFENDED->" 撃退";case SACKED->" 守りきれず";case TIMEOUT->" 時間切れ";case NO_ENTRY->" 現れず";case STOPPED->" 中止";});
+        if(e.type()==MapPayloads.AMBUSH)return Tr.of("隊商 村%s→村%s%s",e.village(),e.to(),e.result()==MapPayloads.SACKED?Tr.of(" 全滅"):Tr.of(" 突破"));
+        String v=e.type()==MapPayloads.RAID?MapClient.village(e.village()):Tr.of("コア村 #%s",e.village());
+        return v+(e.ended()<0?Tr.of(" 襲撃中"):e.type()==MapPayloads.RAID?e.result()==MapPayloads.DEFENDED?Tr.of(" 撃退"):Tr.of(" 略奪された"):switch(Raid.Result.values()[Math.clamp(e.result(),0,Raid.Result.values().length-1)]){case DEFENDED->Tr.of(" 撃退");case SACKED->Tr.of(" 守りきれず");case TIMEOUT->Tr.of(" 時間切れ");case NO_ENTRY->Tr.of(" 現れず");case STOPPED->Tr.of(" 中止");});
     }
-    private static String harm(Event e){return e.ended()<0?"":e.type()==MapPayloads.AMBUSH?"  失った荷 "+e.lost():"  死者 "+e.dead()+"  被害 "+e.lost()+(e.broken()>0?"  壁 "+e.broken():"");}
+    private static String harm(Event e){return e.ended()<0?"":e.type()==MapPayloads.AMBUSH?Tr.of("  失った荷 %s",e.lost()):Tr.of("  死者 %s  被害 %s%s",e.dead(),e.lost(),e.broken()>0?Tr.of("  壁 %s",e.broken()):"");}
     private void list(GuiGraphicsExtractor g){
         if(!list)return;int y=listTop();var l=events();from=Math.clamp(from,0,Math.max(0,l.size()-rows()));g.fill(4,y,4+LIST,height-42,PANEL);
-        g.fill(caravans?4+LIST/2:4,y,caravans?4+LIST:4+LIST/2,y+15,0x40FFFFFF);g.text(font,"襲撃",12,y+4,caravans?DIM:TEXT);g.text(font,"隊商",12+LIST/2,y+4,caravans?TEXT:DIM);
-        if(l.isEmpty())g.text(font,"まだ何も起きていません。",12,y+22,DIM);long now=minecraft.level.getGameTime();
-        for(int i=0;i<rows()&&from+i<l.size();i++){Event e=l.get(from+i);int at=y+20+i*ROW;g.text(font,title(e),12,at,e.ended()<0?RED:TEXT);g.text(font,(e.ended()<0?ago(now-e.began())+"から":ago(now-e.ended()))+harm(e),12,at+10,DIM);}
+        g.fill(caravans?4+LIST/2:4,y,caravans?4+LIST:4+LIST/2,y+15,0x40FFFFFF);g.text(font,Tr.show(Tr.of("襲撃")),12,y+4,caravans?DIM:TEXT);g.text(font,Tr.show(Tr.of("隊商")),12+LIST/2,y+4,caravans?TEXT:DIM);
+        if(l.isEmpty())g.text(font,Tr.show(Tr.of("まだ何も起きていません。")),12,y+22,DIM);long now=minecraft.level.getGameTime();
+        for(int i=0;i<rows()&&from+i<l.size();i++){Event e=l.get(from+i);int at=y+20+i*ROW;g.text(font,Tr.show(title(e)),12,at,e.ended()<0?RED:TEXT);g.text(font,Tr.show((e.ended()<0?Tr.of("%sから",ago(now-e.began())):ago(now-e.ended()))+harm(e)),12,at+10,DIM);}
         if(l.size()>rows()){int h=height-42-y-18,size=Math.max(8,h*rows()/l.size()),at=y+18+(h-size)*from/(l.size()-rows());g.fill(2+LIST,at,4+LIST,at+size,0x80FFFFFF);}
     }
     /** Where raids ended in the last five minutes: blue when they were beaten off, brown when not. */
@@ -145,9 +146,11 @@ public final class MapScreen extends Screen {
         return n;
     }
     int shownAftermath;
-    private static Component terrainText(){return Component.literal("地形: "+(terrain?"ON":"OFF"));}
-    private static Component regionText(){return Component.literal("地方: "+(region?"ON":"OFF"));}
-    private static Component tradeText(){return Component.literal("交易: "+(trade?"ON":"OFF"));}
+    /** Where the whole sentence is too long for the button, the colour says whether it is on. */
+    private static Component onOff(String all,String name,boolean on){var f=net.minecraft.client.Minecraft.getInstance().font;return f.width(Tr.show(all))<=45?Tr.text(all):Tr.text(name).withStyle(on?net.minecraft.ChatFormatting.GREEN:net.minecraft.ChatFormatting.GRAY);}
+    private static Component terrainText(){return onOff(Tr.of("地形: %s",terrain?"ON":"OFF"),Tr.of("地形"),terrain);}
+    private static Component regionText(){return onOff(Tr.of("地方: %s",region?"ON":"OFF"),Tr.of("地方"),region);}
+    private static Component tradeText(){return onOff(Tr.of("交易: %s",trade?"ON":"OFF"),Tr.of("交易"),trade);}
     /** No room for all buttons beside the box in the corner. */
     private boolean narrow(){return width<426;}
     private void home(){if(minecraft.player!=null)camera.look(minecraft.player.getX(),minecraft.player.getZ());}
@@ -272,8 +275,8 @@ public final class MapScreen extends Screen {
         }
         // Names give way to each other: first the chosen one, the villages of players and those under attack, then the larger ones.
         named.sort(java.util.Comparator.comparingInt((Mark m)->m==chosen?0:m.kind()==MapPayloads.CORE?1:m.raided()?2:3+5-m.tier()));List<int[]> taken=new ArrayList<>();
-        for(Mark m:named){String s=name(m);int w=font.width(s),x=(int)Math.floor(camera.screenX(m.x()+.5)+.5)-w/2,y=(int)Math.floor(camera.screenY(m.z()+.5)+.5)+(m.kind()==MapPayloads.CORE?10:size/2+3);
-            if(taken.stream().anyMatch(t->x<t[1]+3&&x+w>t[0]-3&&y<t[2]+10&&y+10>t[2]))continue;taken.add(new int[]{x,x+w,y});g.text(font,s,x,y,TEXT);}
+        for(Mark m:named){String s=name(m);int w=font.width(Tr.show(s)),x=(int)Math.floor(camera.screenX(m.x()+.5)+.5)-w/2,y=(int)Math.floor(camera.screenY(m.z()+.5)+.5)+(m.kind()==MapPayloads.CORE?10:size/2+3);
+            if(taken.stream().anyMatch(t->x<t[1]+3&&x+w>t[0]-3&&y<t[2]+10&&y+10>t[2]))continue;taken.add(new int[]{x,x+w,y});g.text(font,Tr.show(s),x,y,TEXT);}
         // The caravans of the player's own village.
         var trade=TradeClient.state;if(!trade.trips().isEmpty()){MapQuads own=MapQuads.plain(width,height);double hx=camera.screenX(trade.x()+.5),hy=camera.screenY(trade.z()+.5);for(var r:trade.trips()){
             double tx=camera.screenX(r.x()+.5),ty=camera.screenY(r.z()+.5),l=Math.hypot(tx-hx,ty-hy),way=TradeClient.way(r);if(l<1)continue;own.line(hx,hy,tx,ty,2,0xC0FFD34D);if(way>=0){double s=r.stage()==0?1:-1;own.arrow(hx+(tx-hx)*way,hy+(ty-hy)*way,(tx-hx)/l*s,(ty-hy)/l*s,8,0xFF000000);own.arrow(hx+(tx-hx)*way,hy+(ty-hy)*way,(tx-hx)/l*s,(ty-hy)/l*s,6,0xFFFFD34D);}}own.draw(g);}
@@ -284,37 +287,37 @@ public final class MapScreen extends Screen {
         // Yaw 0 looks along +Z, which is down on the map; the picture points up.
         g.pose().rotate((float)Math.toRadians(p.getYRot()+180));g.blit(GuiPipeline.TEXTURED,PLAYER,-6,-6,0,0,12,12,12,12,-1);g.pose().popMatrix();
     }
-    static String name(Mark m){return switch(m.kind()){case MapPayloads.REMOTE->m.owner().isEmpty()?"遠隔村 "+m.id():m.owner();case MapPayloads.DEMO->"検証村 "+m.id();default->"コア村 #"+m.id();};}
+    static String name(Mark m){return switch(m.kind()){case MapPayloads.REMOTE->m.owner().isEmpty()?Tr.of("遠隔村 %s",m.id()):m.owner();case MapPayloads.DEMO->Tr.of("検証村 %s",m.id());default->Tr.of("コア村 #%s",m.id());};}
 
     private void corner(GuiGraphicsExtractor g,int mx,int my){
-        String at="X "+(long)Math.floor(camera.worldX(mx))+"  Z "+(long)Math.floor(camera.worldZ(my));int bar=camera.grid(40);String far=bar+"ブロック";int length=(int)Math.round(bar/camera.scale);
-        int w=Math.max(Math.max(font.width(at),font.width(far)+length+6),150)+8,x=8,y=height-37;g.fill(x-4,y-4,x+w,height,PANEL);
-        g.text(font,at,x,y,TEXT);g.fill(x,y+16,x+length,y+17,TEXT);g.fill(x,y+13,x+1,y+17,TEXT);g.fill(x+length-1,y+13,x+length,y+17,TEXT);g.text(font,far,x+length+5,y+11,DIM);
-        g.text(font,"文化",x,y+23,DIM);for(int i=0;i<CULTURES.length;i++){g.fill(x+24+i*24,y+23,x+32+i*24,y+31,0xFF000000|CULTURES[i]);g.text(font,Integer.toString(i),x+35+i*24,y+23,DIM);}
-        if(!answered){String s="このサーバーに村MODがないため、村は表示できません。";g.fill(4,14,12+font.width(s),28,PANEL);g.text(font,s,8,17,RED);}
+        String at="X "+(long)Math.floor(camera.worldX(mx))+"  Z "+(long)Math.floor(camera.worldZ(my));int bar=camera.grid(40);String far=Tr.of("%sブロック",bar);int length=(int)Math.round(bar/camera.scale);
+        int w=Math.max(Math.max(font.width(Tr.show(at)),font.width(Tr.show(far))+length+6),150)+8,x=8,y=height-37;g.fill(x-4,y-4,x+w,height,PANEL);
+        g.text(font,Tr.show(at),x,y,TEXT);g.fill(x,y+16,x+length,y+17,TEXT);g.fill(x,y+13,x+1,y+17,TEXT);g.fill(x+length-1,y+13,x+length,y+17,TEXT);g.text(font,Tr.show(far),x+length+5,y+11,DIM);
+        g.text(font,Tr.show(Tr.of("文化")),x,y+23,DIM);int c=x+Math.max(24,font.width(Tr.show(Tr.of("文化")))+4),step=24-(c-x-24)/4;for(int i=0;i<CULTURES.length;i++){g.fill(c+i*step,y+23,c+8+i*step,y+31,0xFF000000|CULTURES[i]);g.text(font,Integer.toString(i),c+11+i*step,y+23,DIM);}
+        if(!answered){String s=Tr.of("このサーバーに村MODがないため、村は表示できません。");g.fill(4,14,12+font.width(Tr.show(s)),28,PANEL);g.text(font,Tr.show(s),8,17,RED);}
     }
     private int row;
-    private void row(GuiGraphicsExtractor g,String label,String value,int color){int x=width-PANEL_WIDTH+2;g.text(font,label,x,row,DIM);g.text(font,value,width-10-font.width(value),row,color);row+=11;}
+    private void row(GuiGraphicsExtractor g,String label,String value,int color){int x=width-PANEL_WIDTH+2;g.text(font,Tr.show(label),x,row,DIM);g.text(font,Tr.show(value),width-10-font.width(Tr.show(value)),row,color);row+=11;}
     private void panel(GuiGraphicsExtractor g){
         Mark m=selected();if(m==null)return;boolean core=m.kind()==MapPayloads.CORE;Detail d=MapClient.DATA.detail(m.kind(),m.id());
         int x=width-PANEL_WIDTH-4;g.fill(x,14,width-4,height-28,PANEL);g.fill(x,14,x+3,height-28,0xFF000000|(core?0xFFD34D:m.kind()==MapPayloads.DEMO?0xE8E8E8:culture(m.culture())));
-        row=20;g.text(font,name(m),x+6,row,0xFFFFFFFF);row+=14;
-        row(g,"位置",m.x()+", "+m.z(),TEXT);if(minecraft.player!=null)row(g,"距離",String.format(Locale.ROOT,"%,d",Math.round(Math.hypot(m.x()-minecraft.player.getX(),m.z()-minecraft.player.getZ()))),TEXT);
-        if(core)row(g,"所有者",m.owner(),TEXT);else{row(g,"文化",Integer.toString(m.culture()),TEXT);row(g,"ティア",Integer.toString(m.tier()),TEXT);}
-        var realm=m.kind()==MapPayloads.REMOTE?RealmClient.state.of(m.id()):null;if(realm!=null)row(g,"国",realm.name(),0xFF000000|realm.color());
-        if(m.population()>=0)row(g,core?"住民":"人口",m.population()+"人",TEXT);
-        if(d==null){row+=4;g.text(font,"読み込み中…",x+6,row,DIM);return;}
-        if(!d.allowed()){row+=4;for(String s:new String[]{"中のようすは、村コアの","そばまで行くと見られます。"}){g.text(font,s,x+6,row,DIM);row+=11;}return;}
-        if(d.attackFull()>0){row(g,"襲撃中 攻め手",d.attack()+" / "+d.attackFull(),RED);row(g,"　　　 守り手",d.defense()+" / "+d.defenseFull(),RED);}else row(g,"襲撃","なし",TEXT);
+        row=20;g.text(font,Tr.show(name(m)),x+6,row,0xFFFFFFFF);row+=14;
+        row(g,Tr.of("位置"),m.x()+", "+m.z(),TEXT);if(minecraft.player!=null)row(g,Tr.of("距離"),String.format(Locale.ROOT,"%,d",Math.round(Math.hypot(m.x()-minecraft.player.getX(),m.z()-minecraft.player.getZ()))),TEXT);
+        if(core)row(g,Tr.of("所有者"),m.owner(),TEXT);else{row(g,Tr.of("文化"),Integer.toString(m.culture()),TEXT);row(g,Tr.of("ティア"),Integer.toString(m.tier()),TEXT);}
+        var realm=m.kind()==MapPayloads.REMOTE?RealmClient.state.of(m.id()):null;if(realm!=null)row(g,Tr.of("国"),realm.name(),0xFF000000|realm.color());
+        if(m.population()>=0)row(g,core?Tr.of("住民"):Tr.of("人口"),Tr.of("%s人",m.population()),TEXT);
+        if(d==null){row+=4;g.text(font,Tr.show(Tr.of("読み込み中…")),x+6,row,DIM);return;}
+        if(!d.allowed()){row+=4;for(String s:new String[]{Tr.of("中のようすは、村コアの"),Tr.of("そばまで行くと見られます。")}){g.text(font,Tr.show(s),x+6,row,DIM);row+=11;}return;}
+        if(d.attackFull()>0){row(g,Tr.of("襲撃中 攻め手"),d.attack()+" / "+d.attackFull(),RED);row(g,Tr.of("　　　 守り手"),d.defense()+" / "+d.defenseFull(),RED);}else row(g,Tr.of("襲撃"),Tr.of("なし"),TEXT);
         if(!core){
-            if(m.route().to()>=0)row(g,m.route().set()?"定期交易":"交易 (自動)","村 "+m.route().to()+" へ",TEXT);
-            row+=4;g.text(font,"在庫 (計算上の数)",x+6,row,DIM);row+=12;for(int i=0;i<d.stock().size()&&i<GOODS.length;i++)row(g,GOODS[i],String.format(Locale.ROOT,"%,d",d.stock().get(i)),TEXT);return;
+            if(m.route().to()>=0)row(g,m.route().set()?Tr.of("定期交易"):Tr.of("交易 (自動)"),Tr.of("村 %s へ",m.route().to()),TEXT);
+            row+=4;g.text(font,Tr.show(Tr.of("在庫 (計算上の数)")),x+6,row,DIM);row+=12;for(int i=0;i<d.stock().size()&&i<GOODS.length;i++)row(g,GOODS[i],String.format(Locale.ROOT,"%,d",d.stock().get(i)),TEXT);return;
         }
-        row+=4;g.text(font,"倉庫 (実アイテム) "+d.total()+"個",x+6,row,DIM);row+=12;int shown=0;
+        row+=4;g.text(font,Tr.show(Tr.of("倉庫 (実アイテム) %s個",d.total())),x+6,row,DIM);row+=12;int shown=0;
         for(var s:d.items()){
             if(row>height-50)break;Identifier key=Identifier.tryParse(s.item());var item=key==null?Items.AIR:BuiltInRegistries.ITEM.getValue(key);shown++;
-            g.fakeItem(new ItemStack(item),x+6,row-4);String n="×"+s.count();g.text(font,font.plainSubstrByWidth(item==Items.AIR?s.item():Component.translatable(item.getDescriptionId()).getString(),PANEL_WIDTH-44-font.width(n)),x+25,row,TEXT);g.text(font,n,width-10-font.width(n),row,TEXT);row+=15;
+            g.fakeItem(new ItemStack(item),x+6,row-4);String n="×"+s.count();g.text(font,font.plainSubstrByWidth(Tr.show(item==Items.AIR?s.item():Component.translatable(item.getDescriptionId()).getString()),PANEL_WIDTH-44-font.width(Tr.show(n))),x+25,row,TEXT);g.text(font,Tr.show(n),width-10-font.width(Tr.show(n)),row,TEXT);row+=15;
         }
-        if(d.kinds()>shown)g.text(font,"ほか "+(d.kinds()-shown)+"種類",x+6,row,DIM);
+        if(d.kinds()>shown)g.text(font,Tr.show(Tr.of("ほか %s種類",d.kinds()-shown)),x+6,row,DIM);
     }
 }

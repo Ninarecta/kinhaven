@@ -1,5 +1,6 @@
 package kinhaven.core;
 
+import kinhaven.Tr;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -61,35 +62,37 @@ public final class CoreContent {
         ServerLifecycleEvents.SERVER_STOPPING.register(server->Warehouses.get(server.overworld()).refreshAll());
         ServerLifecycleEvents.SERVER_STOPPED.register(server->Warehouses.clear());
     }
+    /** Whether a village of others is there. */
+    public static boolean foreign(ServerLevel level,VillageArea area){return otherVillages.apply(level,area)!=null;}
     public static String placementProblem(ServerLevel level,BlockPos pos){
-        if(level.dimension()!=Level.OVERWORLD)return "村コアはオーバーワールドにだけ置けます。";
+        if(level.dimension()!=Level.OVERWORLD)return Tr.of("村コアはオーバーワールドにだけ置けます。");
         VillageArea area=VillageArea.around(pos.getX(),pos.getZ(),VillageArea.CORE_RADIUS);
         CoreVillage v=CoreVillages.get(level).activeOverlapping(area);
-        if(v!=null)return "コア村 #"+v.id+" ("+v.area()+") と範囲が重なるため置けません。";
+        if(v!=null)return Tr.of("コア村 #%s (%s) と範囲が重なるため置けません。",v.id,v.area());
         String other=otherVillages.apply(level,area);
-        return other==null?null:other+" と範囲が重なるため置けません。";
+        return other==null?null:Tr.of("%s と範囲が重なるため置けません。",other);
     }
     static void found(ServerLevel level,BlockPos pos,ServerPlayer player){
-        String problem=placementProblem(level,pos);if(problem!=null){player.sendSystemMessage(Component.literal(problem));return;}
+        String problem=placementProblem(level,pos);if(problem!=null){player.sendSystemMessage(Tr.text(problem));return;}
         CoreVillage v=CoreVillages.get(level).create(pos,player.getUUID(),player.getGameProfile().name());
-        player.sendSystemMessage(Component.literal("コア村 #"+v.id+" ができました。範囲 "+v.area()+"。倉庫 "+v.stores.size()+"ブロックを引き継ぎました。"));founded.founded(level,v,player);shown.show(level,v,player);
+        player.sendSystemMessage(Tr.text(Tr.of("コア村 #%s ができました。範囲 %s。倉庫 %sブロックを引き継ぎました。",v.id,v.area(),v.stores.size())));founded.founded(level,v,player);shown.show(level,v,player);
     }
     /** Shown when the core is used, and by /colony core. */
     public static List<Component> describe(ServerLevel level,CoreVillage v){
         List<Component> out=new ArrayList<>();
-        out.add(Component.literal("コア村 #"+v.id+(v.active?"":" (コアなし)")+" 所有者="+v.ownerName+" コア="+v.core.toShortString()+" 範囲 "+v.area()));
+        out.add(Tr.text(Tr.of("コア村 #%s%s 所有者=%s コア=%s 範囲 %s",v.id,v.active?"":Tr.of(" (コアなし)"),v.ownerName,v.core.toShortString(),v.area())));
         if(!v.active)return out;
         var s=Warehouses.get(level).inspect(v);
         long total=s.stock().values().stream().mapToLong(Long::longValue).sum();
-        out.add(Component.literal("倉庫 "+s.chests()+"か所 / アイテム "+total+"個・"+s.stock().size()+"種類"+(s.unloadedChests()>0?" (うち未読込 "+s.unloadedChests()+"ブロックは最後に見た数)":"")));
+        out.add(Tr.text(Tr.of("倉庫 %sか所 / アイテム %s個・%s種類%s",s.chests(),total,s.stock().size(),s.unloadedChests()>0?Tr.of(" (うち未読込 %sブロックは最後に見た数)",s.unloadedChests()):"")));
         var top=s.stock().entrySet().stream().sorted(Map.Entry.<String,Long>comparingByValue().reversed()).toList();
         for(var e:top.subList(0,Math.min(12,top.size())))out.add(Component.literal("  ").append(name(e.getKey())).append(" ×"+e.getValue()));
-        for(String line:details.apply(level,v))out.add(Component.literal(line));
-        if(top.size()>12)out.add(Component.literal("  ほか "+(top.size()-12)+"種類"));
+        for(String line:details.apply(level,v))out.add(Tr.text(line));
+        if(top.size()>12)out.add(Tr.text(Tr.of("  ほか %s種類",top.size()-12)));
         return out;
     }
     private static MutableComponent name(String key){
         Identifier id=Identifier.tryParse(key);Item item=id==null?null:BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-        return item==null?Component.literal(key):Component.translatable(item.getDescriptionId());
+        return item==null?Tr.text(key):Component.translatable(item.getDescriptionId());
     }
 }

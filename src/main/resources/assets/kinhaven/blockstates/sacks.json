@@ -1,0 +1,1 @@
+{"variants":{"facing=north":{"model":"kinhaven:block/sacks"},"facing=east":{"model":"kinhaven:block/sacks","y":90},"facing=south":{"model":"kinhaven:block/sacks","y":180},"facing=west":{"model":"kinhaven:block/sacks","y":270}}}

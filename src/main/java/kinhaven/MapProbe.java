@@ -76,7 +76,7 @@ public final class MapProbe {
         Base(GameTestHelper h){helper=h;level=h.getLevel();ledger=EconomyState.get(level);}
         /** Written down here a second time on purpose, from the rule in EconomyState.step. */
         MapPayloads.Route route(EconomyState.Village v){var t=ledger.villages.get(v.tradeTo>=0?v.tradeTo:(v.id+1)%ledger.villages.size());return new MapPayloads.Route(t.id,t.x,t.z,v.tradeTo>=0);}
-        void check(boolean ok,String text){log.add((ok?"OK   ":"FAIL ")+text);System.out.println("[MapProbe] "+log.getLast());if(!ok)throw helper.assertionException(Component.literal(text));}
+        void check(boolean ok,String text){text=kinhaven.Tr.ja(text);log.add((ok?"OK   ":"FAIL ")+text);System.out.println("[MapProbe] "+log.getLast());if(!ok)throw helper.assertionException(Component.literal(text));}
         void report(String name,List<String> lines){try{Path out=Path.of(System.getProperty("colony.probe.output"));Files.createDirectories(out);Files.write(out.resolve(name),lines);}catch(Exception e){throw new RuntimeException(e);}}
         ServerPlayer player(int x,int z){var p=helper.makeMockServerPlayerInLevel();p.setGameMode(GameType.SPECTATOR);p.setPos(x+.5,120,z+.5);return p;}
     }
@@ -258,7 +258,7 @@ public final class MapProbe {
         void command(ServerPlayer p,String text){level.getServer().getCommands().performPrefixedCommand(p.createCommandSourceStack(),text);}
         String world(){return ledger.save()+" battles "+scenes.battles.keySet()+" tickets "+scenes.ownedTicketChunks();}
         void refused(ServerPlayer p,int what,int village,int to,long raid,String why,String text){
-            String before=world();var a=give(p,what,village,to,raid);check(!a.done()&&a.text().contains(why)&&world().equals(before),text+" → 断る「"+a.text()+"」、何も変わらない");
+            String before=world();var a=give(p,what,village,to,raid);check(!a.done()&&kinhaven.Tr.ja(a.text()).contains(why)&&world().equals(before),text+" → 断る「"+a.text()+"」、何も変わらない");
         }
         void tick(){
             tick++;

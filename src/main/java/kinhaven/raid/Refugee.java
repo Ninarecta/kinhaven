@@ -22,6 +22,8 @@ public interface Refugee {
     default boolean fighting(){return false;}
     /** One route query, to the very place: one step beside it may be the far side of a wall. Callers must budget it. */
     boolean canEnter(BlockPos target);
+    /** Whether it jumps down farther than it would by itself, at the price of a bruise. */
+    default void dare(boolean yes){}
     void run(BlockPos target,int near);
     void halt();
 }

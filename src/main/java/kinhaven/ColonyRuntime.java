@@ -107,18 +107,18 @@ public final class ColonyRuntime {
     private Scene spawnScene(EconomyState.Caravan c,BlockPos at){
         c.live=true;var trader=EntityTypes.WANDERING_TRADER.create(level,EntitySpawnReason.COMMAND);
         if(trader==null)throw new IllegalStateException("Trader factory failed");
-        spawn(trader,at,"隊商 #"+c.id);Scene s=new Scene(c,trader,at,ticks);scenes.put(c.id,s);scenesStarted++;
-        for(int i=0;i<2;i++){var guard=EntityTypes.IRON_GOLEM.create(level,EntitySpawnReason.COMMAND);if(guard==null)throw new IllegalStateException();spawn(guard,at.offset(i*3-2,0,3),"隊商護衛");s.guards.add(guard);}
+        spawn(trader,at,Tr.of("隊商 #%s",c.id));Scene s=new Scene(c,trader,at,ticks);scenes.put(c.id,s);scenesStarted++;
+        for(int i=0;i<2;i++){var guard=EntityTypes.IRON_GOLEM.create(level,EntitySpawnReason.COMMAND);if(guard==null)throw new IllegalStateException();spawn(guard,at.offset(i*3-2,0,3),Tr.of("隊商護衛"));s.guards.add(guard);}
         return s;
     }
     private void spawnEnemies(Scene s){
         s.enemiesSpawned=true;s.since=ticks;
-        for(int i=0;i<4;i++){var enemy=EntityTypes.PILLAGER.create(level,EntitySpawnReason.COMMAND);if(enemy==null)throw new IllegalStateException();spawn(enemy,s.center.offset(i*2,0,-8),"キャラバン襲撃者");enemy.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.CROSSBOW));enemy.setTarget(s.guards.getFirst());s.enemies.add(enemy);}
+        for(int i=0;i<4;i++){var enemy=EntityTypes.PILLAGER.create(level,EntitySpawnReason.COMMAND);if(enemy==null)throw new IllegalStateException();spawn(enemy,s.center.offset(i*2,0,-8),Tr.of("キャラバン襲撃者"));enemy.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.CROSSBOW));enemy.setTarget(s.guards.getFirst());s.enemies.add(enemy);}
         for(Mob g:s.guards)g.setTarget(s.enemies.getFirst());
     }
     private void spawn(Mob actor,BlockPos at,String name){
         actor.snapTo(at.getX()+.5,at.getY()+1,at.getZ()+.5);actor.finalizeSpawn(level,level.getCurrentDifficultyAt(at),EntitySpawnReason.COMMAND,null);
-        actor.setPersistenceRequired();actor.setCustomName(Component.literal(name));actor.setCustomNameVisible(true);
+        actor.setPersistenceRequired();actor.setCustomName(Tr.text(name));actor.setCustomNameVisible(true);
         if(!level.addFreshEntity(actor))throw new IllegalStateException("Actor spawn failed");
         actor.addTag("colony_transient_actor");
     }

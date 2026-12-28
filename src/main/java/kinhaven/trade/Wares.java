@@ -1,5 +1,6 @@
 package kinhaven.trade;
 
+import kinhaven.Tr;
 import kinhaven.work.Goods;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -40,7 +41,7 @@ public final class Wares {
         return m;
     }
     /** For messages of the server. */
-    public static String label(Item i){return new ItemStack(i).getHoverName().getString();}
+    public static String label(Item i){return Tr.of(new ItemStack(i).getHoverName());}
     public static Ware of(String key){return BY.get(key);}
     public static Ware of(Item i){return BY.get(Goods.key(i));}
     /** Each culture has plenty of one kind and wants another. */

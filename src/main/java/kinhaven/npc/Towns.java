@@ -1,5 +1,6 @@
 package kinhaven.npc;
 
+import kinhaven.Tr;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -79,7 +80,7 @@ public final class Towns extends SavedData {
         // Villages of older worlds, and those which commands have made.
         for(int i=0;i<20&&all.size()<MOST&&!d.villages.isEmpty();i++){scan=(scan+1)%d.villages.size();var v=d.villages.get(scan);if(!v.physical&&!all.containsKey(v.id)){dress(l,v,v.culture);break;}}
         stage="";if(site==null&&now%20==0)next(l,d);if(site!=null)work(l,d,now);
-        long half=System.nanoTime();People.tick(l,this,d);long all=System.nanoTime()-from;if(all>worst){worst=all;slow=stage+(half-from)/1000+"us 住民 "+(from+all-half)/1000+"us";}
+        long half=System.nanoTime();People.tick(l,this,d);long all=System.nanoTime()-from;if(all>worst){worst=all;slow=Tr.of("%s%sus 住民 %sus",stage,(half-from)/1000,(from+all-half)/1000);}
     }
 
     // ---- how many, and where ----
@@ -192,7 +193,7 @@ public final class Towns extends SavedData {
     }
     /** For commands: what is known about the village nearest to a place. */
     public List<String> describe(ServerLevel l,BlockPos at){
-        EconomyState d=EconomyState.get(l);List<String> out=new ArrayList<>();out.add("遠くの村 "+all.size()+"か所 (建った "+count(Town.State.BUILT)+" / まだ "+count(Town.State.NEW)+" / 場所がない "+count(Town.State.NONE)+")");
-        all.values().stream().sorted(java.util.Comparator.comparingDouble(t->Math.hypot(d.villages.get(t.id).x-at.getX(),d.villages.get(t.id).z-at.getZ()))).limit(8).forEach(t->{var v=d.villages.get(t.id);out.add(t.title()+" 大きさ"+v.tier+" 人口"+v.population+" "+t.palette.label+" X "+v.x+" Z "+v.z+" ("+(int)Math.hypot(v.x-at.getX(),v.z-at.getZ())+"ブロック) "+switch(t.state){case NEW->"";case BUILDING->"建築中";case BUILT->"建った";case NONE->"場所がない";});});return out;
+        EconomyState d=EconomyState.get(l);List<String> out=new ArrayList<>();out.add(Tr.of("遠くの村 %sか所 (建った %s / まだ %s / 場所がない %s)",all.size(),count(Town.State.BUILT),count(Town.State.NEW),count(Town.State.NONE)));
+        all.values().stream().sorted(java.util.Comparator.comparingDouble(t->Math.hypot(d.villages.get(t.id).x-at.getX(),d.villages.get(t.id).z-at.getZ()))).limit(8).forEach(t->{var v=d.villages.get(t.id);out.add(Tr.of("%s 大きさ%s 人口%s %s X %s Z %s (%sブロック) %s",t.title(),v.tier,v.population,t.palette.label,v.x,v.z,(int)Math.hypot(v.x-at.getX(),v.z-at.getZ()),switch(t.state){case NEW->"";case BUILDING->Tr.of("建築中");case BUILT->Tr.of("建った");case NONE->Tr.of("場所がない##村");}));});return out;
     }
 }

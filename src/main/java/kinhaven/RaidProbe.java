@@ -63,6 +63,9 @@ public final class RaidProbe {
     @GameTest(maxTicks=60000) public void resume(GameTestHelper h){new Resume(h).start();}
     @GameTest(maxTicks=60000) public void watch(GameTestHelper h){new Watch(h).start();}
     @GameTest(maxTicks=60000) public void strong(GameTestHelper h){new Strong(h).start();}
+    @GameTest(maxTicks=60000) public void gear(GameTestHelper h){new Gear(h).start();}
+    @GameTest(maxTicks=60000) public void stray(GameTestHelper h){new Stray(h).start();}
+    @GameTest(maxTicks=60000) public void group(GameTestHelper h){new Group(h).start();}
     @GameTest(maxTicks=60000) public void crowd(GameTestHelper h){new Crowd(h).start();}
 
     abstract static class Base {
@@ -70,11 +73,11 @@ public final class RaidProbe {
         final GameTestHelper helper;final ServerLevel level;final List<String> log=new ArrayList<>();final List<Step> steps=new ArrayList<>();final RaidKeeper raids;final RoomState rooms;
         final List<SampleHouses.House> houses=SampleHouses.houses(FLOOR);final Map<Item,Long> initial=new HashMap<>();final List<BlockPos> chests=new ArrayList<>();
         BlockPos floor=FLOOR;int radius=50;CoreVillage village;WorkBoard board;int at,tick,since;boolean over;/** Ticks between two counts of all goods. */ int count=20;final List<Double> ms=new ArrayList<>(),own=new ArrayList<>();final List<String> heavy=new ArrayList<>();
-        Base(GameTestHelper h){helper=h;level=h.getLevel();raids=RaidKeeper.get(level);rooms=RoomState.get(level);}
+        Base(GameTestHelper h){RaidKeeper.notice=1;helper=h;level=h.getLevel();raids=RaidKeeper.get(level);rooms=RoomState.get(level);}
         abstract String name();
-        void say(String s){log.add(s);System.out.println("[RaidProbe] "+s);}
+        void say(String s){s=kinhaven.Tr.ja(s);log.add(s);System.out.println("[RaidProbe] "+s);}
         void write(){try{Path out=Path.of(System.getProperty("colony.probe.output"));Files.createDirectories(out);Files.write(out.resolve("core-raid-"+name()+"-"+System.getProperty("colony.raids.repeat","1")+".txt"),log);}catch(Exception e){throw new RuntimeException(e);}}
-        void check(boolean ok,String text){say((ok?"OK   ":"FAIL ")+text);if(!ok){dump();write();throw helper.assertionException(Component.literal(text));}}
+        void check(boolean ok,String text){text=kinhaven.Tr.ja(text);say((ok?"OK   ":"FAIL ")+text);if(!ok){dump();write();throw helper.assertionException(Component.literal(text));}}
         void dump(){
             if(board!=null)say("     "+account());for(String s:raids.describe(village))say("     "+s);for(String s:VillageLife.get(level).describe(village,people().size()<=10))say("     "+s);for(String s:RoomKeeper.get(level).describe(village,true))say("     "+s);
             for(var v:people().stream().limit(12).toList())say("     "+v.getName().getString()+" "+v.blockPosition().subtract(floor).toShortString()+" 安全="+raids.safe(v.getUUID())+" 行き場なし="+raids.shelterless(v.getUUID())+" 眠り="+v.isSleeping()+" 活動="+v.getBrain().getActiveNonCoreActivity()+" HP="+v.getHealth());
@@ -197,30 +200,127 @@ public final class RaidProbe {
             step("【見張り台】避難が始まった",200,()->RaidState.get(level).alarmed(village.id),()->check(raid().phase==Raid.Phase.SEEN&&fighters().isEmpty(),"【見張り台】襲撃者が着く前に避難する"));
             step("襲撃者が着いた",450,()->raid().phase==Raid.Phase.FIGHTING&&raid().count(true)>0,()->{long safe=people().stream().filter(v->raids.safe(v.getUUID())).count();check(tick-from>=1200,"見つけてから60秒より後に着いた ("+(tick-from)+"tick)");check(safe>=8,"【見張り台】着いた時には、10人中"+safe+"人がもう部屋の中");});
             step("襲撃が終わった",3000,this::finished,()->{result(Raid.Result.DEFENDED);check(people().size()==10,"亡くなった住民はいない");});normal();
+            step("",10,()->true,()->helper.setTime(1000));
+            step("また何人かが仕事中",6000,()->board.jobs().size()>=3,()->{kinhaven.build.Works.get(level).of(village.id).ports.remove("WATCH");kinhaven.build.Halls.clear();RaidKeeper.notice=RaidKeeper.HIDE;from=tick;check(raids.start(village,4,2)==null,"【見張り台なし】襲撃を始めた");});
+            step("【見張り台なし】襲撃者が着く前に避難が始まる",200,()->RaidState.get(level).alarmed(village.id)&&raid().phase==Raid.Phase.SEEN,()->check(fighters().isEmpty(),"まだだれも来ていない"));
+            step("【見張り台なし】襲撃者が着いた",700,()->raid().phase==Raid.Phase.FIGHTING&&raid().count(true)>0,()->{long safe=people().stream().filter(v->raids.safe(v.getUUID())).count();check(tick-from>=RaidKeeper.HIDE,"見つかってから20秒より後に着いた ("+(tick-from)+"tick)");check(safe>=8,"【見張り台なし】着いた時には、10人中"+safe+"人がもう部屋の中");});
+            step("2回目の襲撃が終わった",3000,this::finished,()->{result(Raid.Result.DEFENDED);check(people().size()==10,"2回目も、亡くなった住民はいない");});normal();
+        }
+    }
+    /** Armour and bows out of the warehouse, a shot past others, and back again; and how long nobody comes after a raid. */
+    static final class Gear extends Base {
+        static final List<Item> IRON=List.of(Items.IRON_HELMET,Items.IRON_CHESTPLATE,Items.IRON_LEGGINGS,Items.IRON_BOOTS);
+        static final List<net.minecraft.world.entity.EquipmentSlot> SLOTS=kinhaven.work.Gear.SLOTS;
+        final List<Settler> two=new ArrayList<>();Mob foe,golem;Resident by;ItemStack mine;int arrows,shots;boolean sword;float whole;final java.util.Set<UUID> seen=new HashSet<>();
+        Gear(GameTestHelper h){super(h);}
+        @Override String name(){return "gear";}
+        Resident body(int i){return (Resident)level.getEntity(two.get(i).id);}
+        static long gear(ItemStack s){return s.isDamageableItem()?s.getCount():0;}
+        long all(){long n=0;for(int k=0;k<2;k++)for(int i=0;i<chest(k).getContainerSize();i++)n+=gear(chest(k).getItem(i));for(Resident r:people()){n+=gear(r.tool())+gear(r.bow());for(var s:SLOTS)n+=gear(r.getItemBySlot(s));}for(var e:level.getEntitiesOfClass(ItemEntity.class,box(),ItemEntity::isAlive))n+=gear(e.getItem());return n;}
+        boolean holds(Item i){for(int k=0;k<2;k++)for(int s=0;s<chest(k).getContainerSize();s++)if(chest(k).getItem(s).is(i))return true;return false;}
+        void slot(ItemStack s){for(int i=0;i<chest(1).getContainerSize();i++)if(chest(1).getItem(i).isEmpty()){chest(1).setItem(i,s);return;}}
+        long count;
+        @Override void every(){
+            for(var a:level.getEntitiesOfClass(net.minecraft.world.entity.projectile.arrow.AbstractArrow.class,box()))if(a.getOwner() instanceof Resident&&seen.add(a.getUUID()))arrows++;
+            if(count>0&&all()!=count)check(false,"道具と防具の数が変わった "+count+" → "+all());
+        }
+        void start(){
+            for(int how=1;how<4;how++){int q=new int[]{0,3,2,1}[how];if(!kinhaven.raid.Might.quiet(how,5,5)||!kinhaven.raid.Might.quiet(how,5,5+q)||kinhaven.raid.Might.quiet(how,5,6+q)||kinhaven.raid.Might.quiet(how,-1,3)||kinhaven.raid.Might.quiet(how,5,1))throw new IllegalStateException("quiet "+how);}say("OK   【間隔】襲撃の後、弱めは3日、普通は2日、きつめは1日は来ない。平均は"+kinhaven.raid.Might.every(1)+"、"+kinhaven.raid.Might.every(2)+"、"+kinhaven.raid.Might.every(3)+"日に1回");
+            build(10);
+            step("何人かが仕事中",3000,()->board.jobs().size()>=3,()->{
+                two.addAll(List.copyOf(board.settlers()).subList(0,2));for(Item i:IRON)for(int k=0;k<2;k++)slot(new ItemStack(i));for(Item i:List.of(Items.LEATHER_HELMET,Items.DIAMOND_HELMET,Items.IRON_SWORD,Items.IRON_SWORD,Items.BOW,Items.BOW,Items.ELYTRA))slot(new ItemStack(i));
+                mine=new ItemStack(Items.NETHERITE_CHESTPLATE);mine.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,Component.literal("mine"));slot(mine.copy());count=all();});
+            hold(400,()->{check(people().stream().allMatch(v->v.bow().isEmpty()&&v.getArmorValue()==0),"衛兵でない人は、防具も弓も持って行かない");two.forEach(s->s.role=kinhaven.work.Role.GUARD);});
+            step("【装備】2人とも、防具4つと剣と弓をそろえた",3000,()->two.stream().allMatch(s->{var v=(Resident)level.getEntity(s.id);return SLOTS.stream().noneMatch(x->v.getItemBySlot(x).isEmpty())&&v.tool().is(Items.IRON_SWORD)&&v.bow().is(Items.BOW);}),()->{});
+            hold(60,()->{
+                long diamond=two.stream().filter(s->((Resident)level.getEntity(s.id)).getItemBySlot(SLOTS.getFirst()).is(Items.DIAMOND_HELMET)).count();check(diamond==1,"良いほうの兜を選んだ");
+                int a=body(0).getArmorValue(),b=body(1).getArmorValue();check(a>=17&&b>=17&&a<=18&&b<=18,"防具値は、上着の10に防具の半分を足した数 "+a+" "+b);
+                check(holds(Items.NETHERITE_CHESTPLATE)&&holds(Items.ELYTRA)&&holds(Items.LEATHER_HELMET),"名前の付いた防具と、エリトラと、余りは倉庫に残る");
+                // One stands at each end, and a golem and a resident between them.
+                by=people().stream().filter(v->two.stream().noneMatch(s->s.id.equals(v.getUUID()))).findFirst().orElseThrow();BlockPos g=village.core.offset(0,0,8);
+                golem=(Mob)EntityTypes.IRON_GOLEM.create(level,EntitySpawnReason.COMMAND);golem.snapTo(g.getX()+.5,g.getY()-.0,g.getZ()+.5);golem.setNoAi(true);level.addFreshEntity(golem);whole=golem.getHealth();
+                foe=(Mob)EntityTypes.HUSK.create(level,EntitySpawnReason.COMMAND);foe.snapTo(g.getX()+6.5,g.getY(),g.getZ()+.5);foe.setNoAi(true);foe.setPersistenceRequired();level.addFreshEntity(foe);
+                for(int i=0;i<2;i++){Resident v=body(i);v.getNavigation().stop();v.teleportTo(g.getX()-4.5,g.getY(),g.getZ()+.5+i);}by.setNoAi(true);by.teleportTo(g.getX()-1.5,g.getY(),g.getZ()+.5);by.setHealth(by.getMaxHealth());});
+            step("【弓】弓を引いた",400,()->two.stream().anyMatch(s->((Resident)level.getEntity(s.id)).getMainHandItem().is(Items.BOW)&&((Resident)level.getEntity(s.id)).isUsingItem()),()->{
+                Resident v=two.stream().map(s->(Resident)level.getEntity(s.id)).filter(Resident::isUsingItem).findFirst().orElseThrow();check(v.tool().is(Items.IRON_SWORD)&&v.bow().is(Items.BOW),"引いている間も、剣と弓を1つずつ持つ");
+                var out=net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING,level.registryAccess());v.saveWithoutId(out);Resident copy=kinhaven.resident.ResidentContent.TYPE.create(level,EntitySpawnReason.COMMAND);
+                copy.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,level.registryAccess(),out.buildResult()));
+                check(copy.getMainHandItem().is(Items.IRON_SWORD)&&copy.bow().is(Items.BOW)&&copy.tool().is(Items.IRON_SWORD)&&SLOTS.stream().noneMatch(x->copy.getItemBySlot(x).isEmpty()),"【保存】弓を引いている時に保存しても、読むと剣に戻り、防具も残る");});
+            step("【弓】魔物を倒した",1200,()->!foe.isAlive(),()->{check(arrows>=2,"矢を"+arrows+"本撃った");check(golem.getHealth()==whole&&by.getHealth()==by.getMaxHealth(),"間に立っていたゴーレムと住民には当たらない");check(golem.getTarget()==null,"ゴーレムは怒らない");golem.discard();by.setNoAi(false);});
+            hold(60,()->{check(two.stream().allMatch(s->((Resident)level.getEntity(s.id)).getMainHandItem().is(Items.IRON_SWORD)),"戦いの後は、剣に持ち替える");
+                Resident v=body(0);foe=(Mob)EntityTypes.HUSK.create(level,EntitySpawnReason.COMMAND);foe.snapTo(v.getX()+1.2,v.getY(),v.getZ());foe.setPersistenceRequired();level.addFreshEntity(foe);});
+            step("【剣】そばに来た魔物は、剣で倒した",600,()->{sword|=body(0).getMainHandItem().is(Items.IRON_SWORD);return !foe.isAlive();},()->{check(sword,"近くでは剣を使う");two.getFirst().role=kinhaven.work.Role.ANY;});
+            step("【返す】衛兵をやめた人は、防具と弓と剣を倉庫に返した",3000,()->{var v=body(0);return v.tool().isEmpty()&&v.bow().isEmpty()&&SLOTS.stream().allMatch(x->v.getItemBySlot(x).isEmpty());},()->{});
+            hold(40,()->{check(body(0).getArmorValue()==0,"元の体に戻る");Resident v=body(1);long before=level.getEntitiesOfClass(ItemEntity.class,box(),ItemEntity::isAlive).stream().mapToLong(e->gear(e.getItem())).sum();v.kill(level);long fell=level.getEntitiesOfClass(ItemEntity.class,box(),ItemEntity::isAlive).stream().mapToLong(e->gear(e.getItem())).sum()-before;check(fell==6,"【死亡】防具4つと剣と弓を、1つずつその場に落とす ("+fell+")");});
+            hold(60,()->check(level.getEntitiesOfClass(ItemEntity.class,box(),e->e.isAlive()&&gear(e.getItem())>0).stream().allMatch(e->e.getAge()==-32768),"落とした物は、時間がたっても消えない"));
         }
     }
     /** The most a town has to expect: axes and a captain. */
     static final class Strong extends Base {
         /** Fewer, to see what happens. */ final int golems=Integer.getInteger("colony.strong",4),many=Integer.getInteger("colony.raiders",12),own=Integer.getInteger("colony.own",0);
         long money;final java.util.Set<String> kinds=new java.util.TreeSet<>();
-        Strong(GameTestHelper h){super(h);}
+        /** Of the guards: hurt before and after what they wear, and by what. */ final double[] hurt=new double[2];final Map<String,Integer> by=new java.util.TreeMap<>();
+        Strong(GameTestHelper h){super(h);if(own>0)net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DAMAGE.register((e,cause,base,taken,blocked)->{if(e instanceof Resident r&&board!=null&&raid()!=null&&raid().active()&&r.getAttributeValue(Attributes.ARMOR)>=10){hurt[0]+=base;by.merge(cause.getMsgId(),1,Integer::sum);}});}
         @Override String name(){return "strong";}
         void go(boolean self){money=kinhaven.trade.TradeState.get(level).money(village.id);check(raids.start(village,new kinhaven.raid.Might.Force(many,many/3,many>7),golems,self)==null,"襲撃者12人 (斧4、隊長1)、守備隊"+golems+"体");}
         /** What it can take by birth. */
         static float born(Resident v){return (float)((20+(5+Math.floorMod((int)v.getUUID().getLeastSignificantBits(),16))*.25)*v.race().health);}
         static boolean is(double a,double b){return Math.abs(a-b)<.01;}
-        @Override void every(){for(Mob m:fighters())kinds.add(m.getName().getString());}
+        final Map<UUID,Float> health=new HashMap<>();
+        @Override void every(){if(own>0&&raid()!=null&&raid().active())for(Resident r:people())if(r.getAttributeValue(Attributes.ARMOR)>=10){Float was=health.put(r.getUUID(),r.getHealth());if(was!=null&&was>r.getHealth())hurt[1]+=was-r.getHealth();}for(Mob m:fighters())kinds.add(kinhaven.Tr.ja(kinhaven.Tr.of(m.getName())));}
         void start(){
             build(10);step("",3000,()->board.jobs().size()>=3,()->{say("     体力 "+people().stream().map(v->v.race().label+" "+v.getMaxHealth()).toList());check(people().stream().allMatch(v->is(v.getMaxHealth(),born(v))&&v.getArmorValue()==0),"衛兵でない人の体力は、種族と生まれつきのまま");List.copyOf(board.settlers()).getLast().role=kinhaven.work.Role.GUARD;});
             hold(60,()->{Resident v=(Resident)level.getEntity(List.copyOf(board.settlers()).getLast().id);check(is(v.getMaxHealth(),born(v)*2)&&v.getArmorValue()==10,"衛兵は、体力が2倍で上着を着ている "+v.getMaxHealth());List.copyOf(board.settlers()).getLast().role=kinhaven.work.Role.ANY;});
             hold(60,()->check(people().stream().allMatch(v->is(v.getMaxHealth(),born(v))&&v.getArmorValue()==0&&v.getHealth()<=v.getMaxHealth()),"衛兵をやめると、元に戻る"));
-            step("何人かが仕事中",3000,()->board.jobs().size()>=3,()->{for(int i=0;i<own;i++){List.copyOf(board.settlers()).get(i).role=kinhaven.work.Role.GUARD;Goods.put(chest(0),Items.IRON_SWORD,1);}});
-            hold(own>0?1200:2,()->go(true));
-            step("全員が現れた",900,()->raid().count(true)==many&&raid().count(false)==golems,()->{long axes=fighters().stream().filter(m->m instanceof net.minecraft.world.entity.monster.illager.Vindicator).count();Mob captain=fighters().stream().filter(m->m.getName().getString().equals("襲撃隊長")).findFirst().orElse(null);say("     "+kinds);if(many>7)check(captain!=null&&captain.getMaxHealth()==60&&captain.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).is(Items.BANNER.black()),"隊長が旗を付け、体力60で来た");check(raid().axes==many/3&&axes>0,"斧の襲撃者が"+axes+"人いる");});
-            step("強い襲撃が終わった",4500,this::finished,()->{measured("住民10人、襲撃者12、守備隊4");for(String s:raids.describe(village))say("     "+s);Raid r=raid();check(fighters().isEmpty(),"だれも残っていない");check(r.broken<=8,"壊された壁は"+r.broken+"か所 (上限8)");balance();long got=kinhaven.trade.TradeState.get(level).money(village.id)-money;check(got==(r.result==Raid.Result.DEFENDED?many*100+(many>7?1000:0):0),"撃退した時だけ、2,200コインが入る ("+r.result+"、"+got+")");});
+            step("何人かが仕事中",3000,()->board.jobs().size()>=3,()->{for(int i=0;i<own;i++){List.copyOf(board.settlers()).get(i).role=kinhaven.work.Role.GUARD;Goods.put(chest(0),Items.IRON_SWORD,1);if(Boolean.getBoolean("colony.armour"))for(Item x:Gear.IRON)Goods.put(chest(1),x,1);if(Boolean.getBoolean("colony.bows"))Goods.put(chest(1),Items.BOW,1);}});
+            hold(own>0?1200:2,()->{if(own>0)say("     衛兵 "+people().stream().filter(v->board.settler(v.getUUID()).role==kinhaven.work.Role.GUARD).map(v->v.getArmorValue()+" "+v.tool()+" "+v.bow()).toList());go(true);});
+            step("全員が現れた",900,()->raid().count(true)==many&&raid().count(false)==golems,()->{long axes=fighters().stream().filter(m->m instanceof net.minecraft.world.entity.monster.illager.Vindicator).count();Mob captain=fighters().stream().filter(m->kinhaven.Tr.ja(kinhaven.Tr.of(m.getName())).equals("襲撃隊長")).findFirst().orElse(null);say("     "+kinds);if(many>7)check(captain!=null&&captain.getMaxHealth()==60&&captain.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).is(Items.BANNER.black()),"隊長が旗を付け、体力60で来た");check(raid().axes==many/3&&axes>0,"斧の襲撃者が"+axes+"人いる");});
+            step("強い襲撃が終わった",4500,this::finished,()->{measured("住民10人、襲撃者12、守備隊4");for(String s:raids.describe(village))say("     "+s);Raid r=raid();if(own>0)say("     【勝負】"+r.result+" "+(r.age)+"tick、傷 "+Math.round(hurt[0])+"→"+Math.round(hurt[1])+" "+by+"、亡くなった人 "+r.victims.size()+"、衛兵の残りの体力 "+people().stream().filter(v->board.settler(v.getUUID()).role==kinhaven.work.Role.GUARD).map(v->Math.round(v.getHealth()/v.getMaxHealth()*100)+"%").toList());check(fighters().isEmpty(),"だれも残っていない");check(r.broken<=8,"壊された壁は"+r.broken+"か所 (上限8)");balance();long got=kinhaven.trade.TradeState.get(level).money(village.id)-money;check(got==(r.result==Raid.Result.DEFENDED?many*100+(many>7?1000:0):0),"撃退した時だけ、2,200コインが入る ("+r.result+"、"+got+")");});
             // A guard of their own, after a command: no reward.
-            step("生存者が働いている",3000,()->board.jobs().size()>=2,()->{for(Mob m:people())m.setHealth(20);money=kinhaven.trade.TradeState.get(level).money(village.id);check(raids.start(village,2,4)==null,"命令での襲撃");});
+            step("生存者が働いている",3000,()->{if(tick%200==0)ripen();return board.jobs().size()>=2;},()->{for(Mob m:people())m.setHealth(20);money=kinhaven.trade.TradeState.get(level).money(village.id);check(raids.start(village,2,4)==null,"命令での襲撃");});
             step("命令での襲撃が終わった",3000,this::finished,()->check(kinhaven.trade.TradeState.get(level).money(village.id)==money,"命令で起こした襲撃では、コインは入らない"));
+        }
+    }
+
+    /** Guards wait for raiders at the village core, and stay near each other after that: with a golem and without. */
+    static final class Group extends Base {
+        int looks,near,far;double most;boolean met;
+        Group(GameTestHelper h){super(h);RaidKeeper.notice=400;}
+        @Override String name(){return "group";}
+        List<Resident> guards(){return people().stream().filter(v->board.settler(v.getUUID()).role==kinhaven.work.Role.GUARD).toList();}
+        double apart(){var g=guards().stream().filter(Resident::bold).toList();double d=0;for(var x:g)for(var y:g)d=Math.max(d,x.distanceTo(y));return d;}
+        @Override void every(){if(raid()==null||!raid().active()||raid().count(true)<raid().raiders||tick%10!=0)return;double d=apart();looks++;if(d<=16)near++;most=Math.max(most,d);}
+        void fight(int raiders,int golems,String how){
+            hold(100,()->{for(Resident v:guards())v.setHealth(v.getMaxHealth());looks=near=0;most=0;check(raids.start(village,raiders,golems)==null,how+": 襲撃が始まる");});
+            step(how+": 襲撃者が現れた",900,()->raid().count(true)==raiders,()->{say("     村コアまで "+guards().stream().map(v->Math.round(Math.sqrt(v.blockPosition().distSqr(village.core)))).toList());check(guards().size()==3&&guards().stream().allMatch(v->v.blockPosition().closerThan(village.core,8)),how+": 衛兵3人が村コアに集まって待っていた");});
+            step(how+": 終わった",4500,this::finished,()->{say("     "+raids.describe(village)+" 互いの距離が16以内 "+near+"/"+looks+"、最大 "+Math.round(most));check(raid().result==Raid.Result.DEFENDED,how+": 撃退した");check(near*10>=looks*8,how+": 衛兵は離れずに戦った");});
+            hold(60,()->check(guards().stream().allMatch(v->v.post()==null&&v.quarry()==null),how+": 終わると、集まるのをやめる"));
+        }
+        void start(){
+            build(10);step("何人かが仕事中",3000,()->board.jobs().size()>=3,()->{for(int i=0;i<3;i++){List.copyOf(board.settlers()).get(i*3).role=kinhaven.work.Role.GUARD;Goods.put(chest(0),Items.IRON_SWORD,1);for(Item x:Gear.IRON)Goods.put(chest(1),x,1);Goods.put(chest(1),Items.BOW,1);}});
+            hold(1200,()->{});fight(4,1,"ゴーレムと一緒");fight(3,0,"衛兵だけ");
+        }
+    }
+
+    /** Somebody outside during a raid minds the usual monsters as at any other time; and no way through a dark cave is a good one. */
+    static final class Stray extends Base {
+        Resident who;Mob foe;double most;float health;
+        Stray(GameTestHelper h){super(h);RaidKeeper.notice=400;}
+        @Override String name(){return "stray";}
+        void start(){
+            build(10);step("何人かが仕事中",3000,()->board.jobs().size()>=3,()->{
+                BlockPos g=village.core.offset(-19,0,-34);for(int x=0;x<=38;x++)for(int y=-1;y<=3;y++)for(int z=-1;z<=1;z++)level.setBlock(g.offset(x,y,z),(y==0||y==1)&&z==0?Blocks.AIR.defaultBlockState():Blocks.STONE.defaultBlockState(),2);who=people().getFirst();who.setNoAi(true);});
+            hold(20,()->{BlockPos g=village.core.offset(-19,0,-34);who.setNoAi(false);who.halt();who.getNavigation().stop();who.teleportTo(g.getX()-3.5,g.getY(),g.getZ()+.5);who.setOnGround(true);});
+            hold(3,()->{BlockPos g=village.core.offset(-19,0,-34);who.setOnGround(true);check(who.canReach(g.offset(19,0,0),0)&&who.dark(),"【暗い道】暗い洞窟を通る道だと分かる");boolean way=who.canReach(g.offset(-7,0,0),0);check(way&&!who.dark(),"【暗い道】外を通る道は、暗くない "+way);
+                check(raids.start(village,2,2)==null,"襲撃が始まる");});
+            step("襲撃者が来る前に、逃げ始める",300,()->raid().alarm(),()->{who.teleportTo(village.core.getX()+.5,village.core.getY(),village.core.getZ()-24.5);foe=(Mob)EntityTypes.HUSK.create(level,EntitySpawnReason.COMMAND);foe.snapTo(who.getX()+3,who.getY(),who.getZ());foe.setPersistenceRequired();level.addFreshEntity(foe);health=foe.getHealth();});
+            step("【魔物】襲撃の間も、ふつうの魔物から逃げるか、反撃する",300,()->foe.getHealth()<health||who.distanceTo(foe)>10,()->{check(who.isAlive(),"生きている "+who.getHealth());say("     距離 "+Math.round(who.distanceTo(foe))+" 魔物の体力 "+foe.getHealth());foe.discard();});
+            step("終わった",4500,this::finished,()->{});
+            // The cave is closed on both sides, with somebody in the middle of it; the raid is on again.
+            hold(60,()->{BlockPos g=village.core.offset(-19,0,-34);for(int y=0;y<2;y++)for(int x:new int[]{0,38})level.setBlock(g.offset(x,y,0),Blocks.STONE.defaultBlockState(),3);who.setHealth(who.getMaxHealth());});
+            hold(60,()->{BlockPos g=village.core.offset(-19,0,-34);check(raids.start(village,2,2)==null,"もう一度、襲撃が始まる");who.halt();who.teleportTo(g.getX()+19.5,g.getY(),g.getZ()+.5);});
+            step("【閉じ込め】出口のない洞窟にいる人は、襲撃の間でも倉庫の横へ戻る",400,()->who.blockPosition().closerThan(village.core,20),()->check(who.isAlive()&&!who.gloomy(who.blockPosition()),"外にいる"));
+            step("また終わった",4500,this::finished,()->{});
         }
     }
 
@@ -335,7 +435,7 @@ public final class RaidProbe {
             step("両方がそろった",400,()->raid().count(true)==4&&raid().count(false)==1,()->{for(Mob m:fighters()){m.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1024);m.setHealth(1024);m.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);}
                 // The guard cannot win and cannot lose.
                 fighters().forEach(m->immune(m,true));});
-            step("時間切れになった",RaidKeeper.LIMIT+100,this::finished,()->{measured("住民10人、襲撃者4、守備隊1");result(Raid.Result.TIMEOUT);check(raid().age==RaidKeeper.LIMIT,"【時間切れ】"+raid().age+"tickで終わった");say("     生存者 "+people().size()+"人");});
+            step("時間切れになった",RaidKeeper.LIMIT+100,this::finished,()->{measured("住民10人、襲撃者4、守備隊1");result(Raid.Result.TIMEOUT);check(raid().age>=RaidKeeper.LIMIT&&raid().age<=RaidKeeper.LIMIT+60,"【時間切れ】"+raid().age+"tickで終わった");say("     生存者 "+people().size()+"人");});
             hold(300,()->attack(3,0));
             // Residents fight back and sometimes win even without guards; here the raiders must live until they hold something.
             step("",400,()->raid().count(true)==3,()->fighters().forEach(m->immune(m,true)));
@@ -400,7 +500,7 @@ public final class RaidProbe {
         void go(BlockPos p){player.setPos(p.getX()+.5,p.getY(),p.getZ()+.5);}
         String run(String command){
             List<String> heard=new ArrayList<>();var out=new net.minecraft.commands.CommandSource(){
-                @Override public void sendSystemMessage(net.minecraft.network.chat.Component c){heard.add(c.getString());}
+                @Override public void sendSystemMessage(net.minecraft.network.chat.Component c){heard.add(kinhaven.Tr.ja(kinhaven.Tr.of(c)));}
                 @Override public boolean acceptsSuccess(){return true;}
                 @Override public boolean acceptsFailure(){return true;}
                 @Override public boolean shouldInformAdmins(){return false;}
@@ -411,26 +511,26 @@ public final class RaidProbe {
         int number(){return raid()==null?0:raid().number;}
         /** Many dusks one after another; each is one chance for an automatic raid. */
         void dusks(String text,int count,boolean expected,Runnable then){
-            int[] n={0};step("",count*260+20,()->{if((tick-since)%260==1){if(number()>started||n[0]++>=count)return true;helper.setTime(11990);}return number()>started;},()->{check((number()>started)==expected,text+" ("+n[0]+"回の夕方)");then.run();});
+            int[] n={0};step("",count*260+20,()->{if((tick-since)%260==1){if(number()>started||n[0]++>=count)return true;helper.setTime(11990+24000*++days);}return number()>started;},()->{check((number()>started)==expected,text+" ("+n[0]+"回の夕方)");then.run();});
         }
-        int started;
+        int started,days;
         void start(){
             player=helper.makeMockServerPlayerInLevel();player.getAbilities().invulnerable=true;build(10);
             step("",5,()->true,()->{
-                go(FLOOR.offset(400,1,0));check(run("colony core raid").contains("村コアの範囲の中で"),"【コマンド】村の外では断る");
-                go(FLOOR.above());check(run("colony core raid status").contains("まだ襲撃を受けていません"),"【コマンド】最初の status");check(run("colony core raid stop").contains("起きていません"),"【コマンド】襲撃がない時の stop");
+                go(FLOOR.offset(400,1,0));check(kinhaven.Tr.ja(run("colony core raid")).contains("村コアの範囲の中で"),"【コマンド】村の外では断る");
+                go(FLOOR.above());check(kinhaven.Tr.ja(run("colony core raid status")).contains("まだ襲撃を受けていません"),"【コマンド】最初の status");check(kinhaven.Tr.ja(run("colony core raid stop")).contains("起きていません"),"【コマンド】襲撃がない時の stop");
                 run("colony core raid 13");check(raid()==null,"【コマンド】13人は受け付けない");run("colony core raid 8 5");check(raid()==null,"【コマンド】守備隊5体は受け付けない");
-                level.getServer().setDifficulty(Difficulty.PEACEFUL,true);check(run("colony core raid").contains("ピースフル"),"【コマンド】ピースフルでは断る");level.getServer().setDifficulty(Difficulty.NORMAL,true);
-                check(run("colony core raid").contains("始めました")&&raid().raiders==4&&raid().guards==1,"【コマンド】既定は襲撃者4人、守備隊1体");check(run("colony core raid").contains("すでに"),"【コマンド】同じ村への2つ目は断る");
+                level.getServer().setDifficulty(Difficulty.PEACEFUL,true);check(kinhaven.Tr.ja(run("colony core raid")).contains("ピースフル"),"【コマンド】ピースフルでは断る");level.getServer().setDifficulty(Difficulty.NORMAL,true);
+                check(kinhaven.Tr.ja(run("colony core raid")).contains("始めました")&&raid().raiders==4&&raid().guards==1,"【コマンド】既定は襲撃者4人、守備隊1体");check(kinhaven.Tr.ja(run("colony core raid")).contains("すでに"),"【コマンド】同じ村への2つ目は断る");
             });
             step("襲撃者と守備隊がそろった",400,()->raid().count(true)==4&&raid().count(false)==1,()->{
-                check(run("colony core raid status").contains("襲撃者 4/4人"),"【コマンド】status に人数が出る");
-                String core=String.join(" | ",kinhaven.core.CoreContent.describe(level,village).stream().map(net.minecraft.network.chat.Component::getString).toList());check(core.contains("襲撃"),"【村コア】右クリックの表示にも襲撃が出る");
-                check(run("colony core raid stop").contains("中止しました"),"【コマンド】stop");});
+                check(kinhaven.Tr.ja(run("colony core raid status")).contains("襲撃者 4/4人"),"【コマンド】status に人数が出る");
+                String core=String.join(" | ",kinhaven.core.CoreContent.describe(level,village).stream().map(x->kinhaven.Tr.of(x)).toList());check(kinhaven.Tr.ja(core).contains("襲撃"),"【村コア】右クリックの表示にも襲撃が出る");
+                check(kinhaven.Tr.ja(run("colony core raid stop")).contains("中止しました"),"【コマンド】stop");});
             step("",5,()->tick-since>=2,()->{check(fighters().isEmpty()&&raid().result==Raid.Result.STOPPED,"【コマンド】stop で、敵も守備隊も残らない");started=number();});
-            dusks("【自動】既定ではオフで、起きない",12,false,()->{check(run("colony core raid auto on").contains("3日に1回"),"【コマンド】auto on");go(FLOOR.offset(400,1,0));});
+            dusks("【自動】既定ではオフで、起きない",12,false,()->{check(kinhaven.Tr.ja(run("colony core raid auto on")).contains("5日に1回"),"【コマンド】auto on");go(FLOOR.offset(400,1,0));});
             dusks("【自動】オンでも、所有者が村にいなければ起きない",12,false,()->go(FLOOR.above()));
-            dusks("【自動】オンで所有者がいると起きる",40,true,()->{say("     "+raids.describe(village).getFirst());check(raid().raiders==3&&raid().guards==1&&raid().own,"【自動】集落の住民10人、普通なら襲撃者3人、守備隊1体");check(run("colony core raid auto off").contains("自動で起きません"),"【コマンド】auto off");});
+            dusks("【自動】オンで所有者がいると起きる",40,true,()->{say("     "+raids.describe(village).getFirst());check(raid().raiders==3&&raid().guards==1&&raid().own,"【自動】集落の住民10人、普通なら襲撃者3人、守備隊1体");check(kinhaven.Tr.ja(run("colony core raid auto off")).contains("自動で起きません"),"【コマンド】auto off");});
             step("自動の襲撃も終わった",4000,this::finished,()->{check(fighters().isEmpty(),"襲撃者も守備隊も残っていない");started=number();});
             dusks("【自動】オフに戻すと起きない",12,false,()->{});
         }

@@ -1,5 +1,6 @@
 package kinhaven.work;
 
+import kinhaven.Tr;
 import kinhaven.trade.Wares;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,7 +34,7 @@ import net.minecraft.world.level.block.Blocks;
 public final class Crafts {
     private Crafts(){}
     public enum At {
-        TABLE("作業台",Blocks.CRAFTING_TABLE),FURNACE("かまど",Blocks.FURNACE),CUTTER("石切台",Blocks.STONECUTTER);
+        TABLE(Tr.of("作業台"),Blocks.CRAFTING_TABLE),FURNACE(Tr.of("かまど"),Blocks.FURNACE),CUTTER(Tr.of("石切台"),Blocks.STONECUTTER);
         public final String label;public final Block block;At(String label,Block block){this.label=label;this.block=block;}
     }
     /** {@code slots}: for each place of the recipe what may lie there. */

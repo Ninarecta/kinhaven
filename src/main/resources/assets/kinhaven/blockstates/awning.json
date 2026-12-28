@@ -1,0 +1,1 @@
+{"variants":{"facing=north":{"model":"kinhaven:block/awning"},"facing=east":{"model":"kinhaven:block/awning","y":90},"facing=south":{"model":"kinhaven:block/awning","y":180},"facing=west":{"model":"kinhaven:block/awning","y":270}}}

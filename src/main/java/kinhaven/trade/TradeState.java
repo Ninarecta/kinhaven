@@ -16,7 +16,10 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 /** Caravans of villages with a core, and an account of every item which left or entered a chest because of them. */
 public final class TradeState extends SavedData {
     public static final SavedDataType<TradeState> TYPE=new SavedDataType<>(Identifier.fromNamespaceAndPath("kinhaven","core_trade"),TradeState::new,CompoundTag.CODEC.xmap(TradeState::load,TradeState::save),null);
-    public static TradeState get(ServerLevel l){return l.getServer().overworld().getDataStorage().computeIfAbsent(TYPE);}
+    public static TradeState get(ServerLevel l){ServerLevel o=l.getServer().overworld();TradeState s=o.getDataStorage().computeIfAbsent(TYPE);if(s.purse==null){var all=kinhaven.core.CoreVillages.get(o);s.purse=all::root;}return s;}
+    /** Villages which belong together have one treasury. */
+    private java.util.function.IntUnaryOperator purse;
+    private int purse(int village){return purse==null?village:purse.applyAsInt(village);}
     public record Entry(int village,String text){}
     public final List<Trip> trips=new ArrayList<>();
     /** Rounds which are over, for as long as a chest may still remember them. */
@@ -25,11 +28,13 @@ public final class TradeState extends SavedData {
     public final Map<String,Long> taken=new TreeMap<>(),given=new TreeMap<>(),sold=new TreeMap<>(),bought=new TreeMap<>(),lost=new TreeMap<>();
     /** What each village has in its treasury. There are no coins: it is a number, which can neither be stolen nor lost. */
     private final Map<Integer,Long> money=new TreeMap<>();
-    public long money(int village){return money.getOrDefault(village,0L);}
-    public void pay(int village,long n){if(n!=0){money.merge(village,n,Long::sum);setDirty();}}
+    public long money(int village){return money.getOrDefault(purse(village),0L);}
+    public void pay(int village,long n){if(n!=0){money.merge(purse(village),n,Long::sum);setDirty();}}
     /** What was sold to a remote village lately, in value, and what it spent today. */
     private static final class Market{long day,spent;final Map<String,Long> glut=new TreeMap<>();}
     private final Map<Integer,Market> markets=new TreeMap<>();
+    /** Among the markets, the number which stands for the treasury of a village itself. */
+    int counter(int village){return -1-purse(village);}
     private Market market(int remote,long day){
         Market m=markets.get(remote);if(m==null)return new Market();if(m.day!=day){long n=Math.clamp(day-m.day,1,40);m.glut.replaceAll((k,x)->x>>n);m.glut.values().removeIf(x->x<=0);m.day=day;m.spent=0;if(m.glut.isEmpty())markets.remove(remote);setDirty();}return m;
     }

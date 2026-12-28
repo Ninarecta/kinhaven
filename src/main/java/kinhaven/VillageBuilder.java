@@ -73,7 +73,7 @@ public final class VillageBuilder {
             v.addTag("colony_resident");
             var profile=new ResidentProfile(v.getUUID(),node.id,i+node.id*100);data.residents.put(v.getUUID(),profile);profile.applyRace(v);
             profile.food=65+(i%4)*10;
-            v.setCustomName(Component.literal("["+profile.race.label+"] "+profile.name));v.setCustomNameVisible(true);
+            v.setCustomName(Tr.text(Tr.tag(profile.race.label,profile.name)));v.setCustomNameVisible(true);
             BlockPos bed=c.offset(ox+1+slot,1,oz+8);
             if(level.getPoiManager().take(t->t.is(PoiTypes.HOME),(t,p)->p.equals(bed),bed,1).isEmpty())throw new IllegalStateException("Unregistered/occupied bed "+bed);
             v.ownBed(bed);v.setHomeTo(c,60);
